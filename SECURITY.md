@@ -29,4 +29,5 @@ gh attestation verify edge-jevification-vX.Y.Z-arm64.apk --repo felipe-dpmedeiro
 ```
 
 The release notes also give the SHA-256 of the signing certificate; every release is signed with the same one,
-so Android installs updates over the previous version.
+so Android installs updates over the previous version. Releases are immutable: once published, their files cannot
+be replaced.

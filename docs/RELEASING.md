@@ -7,7 +7,8 @@ commit, checks it, signs it with the project key, attests where it was built and
 
 - **`main`** changes only through pull requests whose CI checks (`Flutter`, `Android`) pass; force pushes and
   deleting the branch are blocked.
-- **Tags `v*`** can only be created by the maintainers, and cannot be moved or deleted once pushed.
+- **Tags `v*` and `weights-*`** can only be created by the maintainers, and cannot be moved or deleted once
+  pushed. **Releases are immutable**: once published, their files cannot be replaced or added to.
 - **The signing key** exists only as secrets of the `release` environment, which accepts nothing but tags `v*`.
   Pull requests, from forks or not, never see it; CI builds are signed with a throwaway debug key.
 - **GitHub Actions** get a read-only token by default, may only use GitHub's own actions (pinned by commit SHA and
@@ -68,5 +69,6 @@ gh release create weights-v1 jev-heads.gguf jev-lora.gguf jev-source.gguf \
   --title "Weights v1" --notes-file release-notes-weights-v1.md
 ```
 
-Changing a file means a new release name (`weights-v2`) and new hashes in `ModelCatalog.kt`; never replace an
-asset in place, or installed apps would download a file that fails their check.
+Upload every file in that one command: the release is immutable once published. Changing or adding a file
+means a new release (`weights-v2`) and new hashes in `ModelCatalog.kt`, which also keeps installed apps from
+downloading a file that fails their check.
