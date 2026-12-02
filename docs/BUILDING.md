@@ -37,8 +37,10 @@ The APK lands in `build/app/outputs/flutter-apk/`. Gradle compiles the engine (`
 `native/lumenjev` with CMake; the first build also compiles llama.cpp and takes a few minutes. The engine is
 always built with release optimizations, debug builds included: a debug ggml would be many times slower.
 
-The release build is signed with the debug key so that it installs right away. To publish your own build, set a
-`signingConfig` of your own in `android/app/build.gradle.kts`.
+Without a release key the release build is signed with the debug key, so that it installs right away. To sign
+with your own key, point `EJ_SIGNING_PROPERTIES` at a properties file with `storeFile`, `storePassword`,
+`keyAlias` and `keyPassword` before building; [RELEASING.md](RELEASING.md) shows how the published releases are
+signed.
 
 After a release build, check that R8 kept the methods the engine calls back by name (the live view of a run
 goes blank without them):

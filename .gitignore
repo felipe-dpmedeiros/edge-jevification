@@ -41,3 +41,10 @@ native/build-*/
 *.pt
 *.safetensors
 /models/
+
+# Signing keys and their passwords never go in git (docs/RELEASING.md)
+*.jks
+*.keystore
+*.p12
+key.properties
+signing.properties
