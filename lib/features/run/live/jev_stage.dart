@@ -1,0 +1,1563 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../core/engine/run_events.dart';
+import '../../../core/engine/run_prefs.dart';
+import '../../../core/engine/run_session.dart';
+import '../../../design/motion/lumen_motion.dart';
+import '../../../design/motion/spring_value.dart';
+import '../../../theme/app_theme.dart';
+import 'run_format.dart';
+
+/// Transições por evento do Jeveration. Curvas de duração fixa, e não molas: uma mola "de 250 ms"
+/// só assenta na tolerância depois de ~500 ms, e com uma camada a cada ~190 ms ela nunca pararia
+/// durante as 32 camadas, o que vira um laço disfarçado. Cada transição termina antes do evento
+/// seguinte, e entre um e outro a tela fica parada.
+const _layerTransition = Duration(milliseconds: 140);
+const _dockTransition = Duration(milliseconds: 250);
+
+/// Cores das etapas da passada, as mesmas na trilha, na linha de etapas e nas etiquetas.
+const _thinkColor = LumenColors.acid;
+const _decideColor = LumenColors.cyan;
+const _paintColor = LumenColors.amber;
+
+/// O palco do Jeveration: o modelo por dentro, numa passada só.
+///
+/// Os 128 tokens de decisão aparecem como um mosaico de 16 × 8 cuja cor é a projeção do estado
+/// oculto de cada token nas três componentes principais. A cada camada do backbone (32, uma a
+/// cada ~190 ms) as cores assumem o valor novo e o contorno de cada célula acende na medida do
+/// quanto ela mudou: no começo tudo se mexe, no fim as regiões assentam. A cabeça então escolhe
+/// os 128 códigos, que encaixam no lugar com o brilho da confiança, e o mosaico vai para o canto:
+/// o decodificador pinta, quadro a quadro, até a imagem final.
+///
+/// Nada se move entre um evento e outro (a regra medida: um indicador girando custava 16-19% da
+/// geração). Cada evento dispara uma transição de até 250 ms. Arrastar o dedo pela trilha revê
+/// as camadas, os códigos e os quadros guardados.
+class JevStage extends StatefulWidget {
+  const JevStage({
+    super.key,
+    required this.session,
+    required this.prefs,
+    required this.position,
+    this.maxHeight = 360,
+  });
+
+  final RunSession session;
+  final RunPrefs prefs;
+
+  /// O ponto da linha do tempo em exibição (ver [RunSession.jevMomentAt]); nulo acompanha ao vivo.
+  final ValueNotifier<int?> position;
+  final double maxHeight;
+
+  @override
+  State<JevStage> createState() => _JevStageState();
+}
+
+class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
+  /// 0: o mosaico no centro do palco; 1: recolhido no canto, enquanto o decodificador pinta.
+  late final AnimationController _dock;
+  late final SpringValue _finalScale;
+  late final AnimationController _finalFade;
+  bool _revealed = false;
+
+  RunSession get _session => widget.session;
+
+  bool get _reduce => reduceMotionOf(context);
+
+  @override
+  void initState() {
+    super.initState();
+    // Criados aqui, e não na primeira leitura: um palco que sai da tela antes da pintura (a geração
+    // cancelada carregando) chegaria ao dispose criando o controlador, com a árvore já desmontada.
+    _dock = AnimationController(
+      vsync: this,
+      duration: _dockTransition,
+      value: _dockTarget,
+    );
+    _finalScale = SpringValue(this, initial: 1);
+    _finalFade = AnimationController(
+      vsync: this,
+      duration: LumenDurations.swap,
+      value: widget.session.status == RunStatus.done ? 1 : 0,
+    );
+    _attach(_session);
+    widget.position.addListener(_onPosition);
+    _revealed = _session.status == RunStatus.done;
+    _dockGoal = _dockTarget;
+  }
+
+  @override
+  void didUpdateWidget(JevStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.position, widget.position)) {
+      oldWidget.position.removeListener(_onPosition);
+      widget.position.addListener(_onPosition);
+    }
+    if (identical(oldWidget.session, _session)) return;
+    _detach(oldWidget.session);
+    _attach(_session);
+    _revealed = _session.status == RunStatus.done;
+    _finalFade.value = _revealed ? 1 : 0;
+    _dockGoal = _dockTarget;
+    _dock.value = _dockGoal;
+  }
+
+  void _attach(RunSession session) {
+    session.jevChanged.addListener(_onEvent);
+    session.statusChanged.addListener(_onStatus);
+  }
+
+  void _detach(RunSession session) {
+    session.jevChanged.removeListener(_onEvent);
+    session.statusChanged.removeListener(_onStatus);
+  }
+
+  @override
+  void dispose() {
+    _detach(_session);
+    widget.position.removeListener(_onPosition);
+    _dock.dispose();
+    _finalScale.dispose();
+    _finalFade.dispose();
+    super.dispose();
+  }
+
+  /// O que o palco mostra: o ponto escolhido na trilha, ou o mais recente.
+  JevMoment? get _moment {
+    final replay = widget.position.value;
+    return replay == null ? _session.jevLatest : _session.jevMomentAt(replay);
+  }
+
+  double get _dockTarget => _moment is JevFrameMoment ? 1 : 0;
+
+  void _onEvent() {
+    if (!mounted) return;
+    if (widget.position.value == null) {
+      final target = _dockTarget;
+      if (_dockGoal != target) {
+        // O primeiro quadro: o mosaico de códigos sai do centro e vai para o canto.
+        if (target == 1) HapticFeedback.selectionClick();
+        _moveDock(target);
+      }
+    }
+    setState(() {});
+  }
+
+  void _onPosition() {
+    if (!mounted) return;
+    // No replay o dedo já é o movimento: o mosaico vai seco para onde o ponto pede.
+    _dockGoal = _dockTarget;
+    _dock.value = _dockGoal;
+    setState(() {});
+  }
+
+  void _onStatus() {
+    if (!mounted) return;
+    if (_session.status == RunStatus.done && !_revealed) {
+      _revealed = true;
+      HapticFeedback.mediumImpact();
+      // A passada acabou: a mola com salto da revelação não disputa mais o processador.
+      if (_reduce) {
+        _finalScale.track(1);
+      } else {
+        _finalScale.track(0.97);
+        _finalScale.animateTo(1, LumenSprings.lively);
+      }
+      _finalFade.forward(from: 0);
+      if (widget.position.value == null) _moveDock(1);
+    }
+    setState(() {});
+  }
+
+  double _dockGoal = 0;
+
+  void _moveDock(double target) {
+    _dockGoal = target;
+    if (_reduce) {
+      _dock.value = target;
+    } else {
+      _dock.animateTo(target, curve: LumenCurves.easeInOut);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = _session;
+    final live = widget.position.value == null;
+    final moment = _moment;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final side = math.min(width, widget.maxHeight);
+            return SizedBox(
+              height: side,
+              child: ClipRRect(
+                borderRadius: LumenRadius.mdAll,
+                child: ColoredBox(
+                  color: LumenColors.surface,
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: side,
+                      child: _square(session, moment, live, side),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: LumenSpace.x3),
+        JevLayerRail(session: session, position: widget.position),
+        const SizedBox(height: LumenSpace.x2),
+        JevStageTimeline(session: session),
+      ],
+    );
+  }
+
+  Widget _square(
+    RunSession session,
+    JevMoment? moment,
+    bool live,
+    double side,
+  ) {
+    final result = session.result;
+    final showFinal = live && result != null;
+    final frame = switch (moment) {
+      JevFrameMoment(:final snapshot) => snapshot.jpeg,
+      _ => null,
+    };
+    final frameIndex = switch (moment) {
+      JevFrameMoment(:final index) => index,
+      _ => 0,
+    };
+    final previousFrame = switch (moment) {
+      JevFrameMoment(:final index) when index >= 2 =>
+        session.jevFrames[index - 2].jpeg,
+      _ => null,
+    };
+    // O mosaico mostra os códigos depois que a cabeça decidiu; antes, a camada da vez.
+    final (JevGrid? grid, JevMosaicMode mode) = switch (moment) {
+      JevLayerMoment(:final snapshot) => (
+        snapshot.grid,
+        JevMosaicMode.activity,
+      ),
+      JevCodesMoment(:final grid) => (grid, JevMosaicMode.confidence),
+      JevFrameMoment() => (session.jevCodes, JevMosaicMode.confidence),
+      null => (null, JevMosaicMode.placeholder),
+    };
+    final started = session.jevCurrentStage != null || moment != null;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // A pintura: os quadros do decodificador, um sobre o outro, e a imagem final por cima.
+        // O quadro anterior fica embaixo, parado, e o novo entra por cima quando estiver
+        // decodificado: sem isso, entre um quadro e outro o palco piscava vazio.
+        if (previousFrame != null)
+          Image.memory(
+            previousFrame,
+            // Chave pelo número do quadro: o que era o novo vira o de baixo sem decodificar de novo.
+            key: ValueKey('jev-frame-${frameIndex - 1}'),
+            gaplessPlayback: true,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+          ),
+        if (frame != null)
+          Image.memory(
+            frame,
+            key: ValueKey('jev-frame-$frameIndex'),
+            gaplessPlayback: true,
+            fit: BoxFit.cover,
+            // 128 px ampliados: o filtro suave mostra o borrão do começo como borrão, não
+            // como blocos.
+            filterQuality: FilterQuality.medium,
+            frameBuilder: (context, child, decoded, synchronous) =>
+                synchronous || !live || _reduce
+                ? child
+                : AnimatedOpacity(
+                    opacity: decoded == null ? 0 : 1,
+                    duration: LumenDurations.swap,
+                    curve: LumenCurves.easeOut,
+                    child: child,
+                  ),
+          ),
+        if (showFinal)
+          AnimatedBuilder(
+            animation: Listenable.merge([_finalFade, _finalScale.animation]),
+            builder: (context, child) => Opacity(
+              opacity: LumenCurves.easeOut.transform(_finalFade.value),
+              child: Transform.scale(scale: _finalScale.value, child: child),
+            ),
+            child: Image.file(
+              File(result.path),
+              key: ValueKey(result.path),
+              gaplessPlayback: true,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        if (!started)
+          _Waiting(session: session)
+        else if (session.jevConvert != null && moment == null)
+          _Converting(event: session.jevConvert!)
+        else
+          _mosaicLayer(grid, mode, side, live, showFinal),
+        _tags(session, moment, live),
+      ],
+    );
+  }
+
+  /// O mosaico, entre o centro do palco e o canto, com a legenda embaixo quando está no centro.
+  Widget _mosaicLayer(
+    JevGrid? grid,
+    JevMosaicMode mode,
+    double side,
+    bool live,
+    bool showFinal,
+  ) {
+    const pad = LumenSpace.x3;
+    final columns = grid?.width ?? 16;
+    final rows = grid?.height ?? 8;
+    final aspect = columns / rows;
+    final centerWidth = side - pad * 2;
+    final centerHeight = centerWidth / aspect;
+    final center = Rect.fromLTWH(
+      pad,
+      (side - centerHeight) / 2 - side * 0.06,
+      centerWidth,
+      centerHeight,
+    );
+    final dockWidth = side * 0.32;
+    final dockHeight = dockWidth / aspect;
+    final dock = Rect.fromLTWH(
+      LumenSpace.x2,
+      side - dockHeight - LumenSpace.x2,
+      dockWidth,
+      dockHeight,
+    );
+    final caption = switch (mode) {
+      JevMosaicMode.activity =>
+        'Os 128 tokens de decisão, em 16 × 8. Cor: o estado oculto de cada um em 3 componentes '
+            'principais. Contorno aceso: o quanto mudou nesta camada.',
+      JevMosaicMode.confidence =>
+        'Os 128 códigos que a cabeça escolheu no codebook. Brilho: a confiança em cada um.',
+      JevMosaicMode.placeholder =>
+        'O prompt entra no modelo junto com 128 tokens de decisão, ainda todos iguais.',
+    };
+    return AnimatedBuilder(
+      animation: Listenable.merge([_dock, _finalFade]),
+      builder: (context, _) {
+        final docked = _dock.value.clamp(0.0, 1.0);
+        final rect = Rect.lerp(center, dock, _dock.value)!;
+        // Com a imagem pronta o canto sai de cena; no replay ele volta.
+        final fade = showFinal ? 1 - _finalFade.value : 1.0;
+        return Stack(
+          children: [
+            if (docked < 0.6)
+              Positioned(
+                left: pad,
+                right: pad,
+                top: center.bottom + LumenSpace.x3,
+                child: Opacity(
+                  opacity: (1 - docked / 0.6).clamp(0.0, 1.0),
+                  child: Text(
+                    caption,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: LumenColors.faint),
+                  ),
+                ),
+              ),
+            Positioned.fromRect(
+              rect: rect,
+              child: Opacity(
+                opacity: fade.clamp(0.0, 1.0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: LumenColors.ink.withValues(
+                      alpha: 0.35 + 0.5 * docked,
+                    ),
+                    borderRadius: BorderRadius.circular(6 + 4 * docked),
+                    border: Border.all(
+                      color: LumenColors.paper.withValues(
+                        alpha: 0.12 + 0.5 * docked,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(2 + 1 * docked),
+                    child: RepaintBoundary(
+                      child: JevMosaicView(
+                        grid: grid,
+                        mode: mode,
+                        animate:
+                            live &&
+                            !_reduce &&
+                            widget.prefs.effects == RunEffects.full,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _tags(RunSession session, JevMoment? moment, bool live) {
+    final done = session.status == RunStatus.done;
+    final headDone = session.jevStage(JevStageId.head).done;
+    final left = switch (moment) {
+      JevLayerMoment(:final snapshot) =>
+        '${live ? 'PENSANDO · ' : ''}camada ${snapshot.layer}/${session.jevBackboneLayers}'
+            .toUpperCase(),
+      JevCodesMoment(:final grid) =>
+        live && !headDone
+            ? 'DECIDINDO · 128 CÓDIGOS'
+            : 'CÓDIGOS · CONFIANÇA ${(grid.meanValue * 100).round()}%',
+      JevFrameMoment(:final snapshot) =>
+        live && done
+            ? 'IMAGEM · ${session.width}×${session.height}'
+            : '${live ? 'PINTANDO · ' : ''}camada ${snapshot.layer}/${session.jevDecoderLayers}'
+                  .toUpperCase(),
+      null => switch (session.jevCurrentStage) {
+        JevStageId.text => 'LENDO O PROMPT',
+        _ => null,
+      },
+    };
+    final color = switch (moment) {
+      JevLayerMoment() => _thinkColor,
+      JevCodesMoment() => _decideColor,
+      JevFrameMoment() => _paintColor,
+      null => LumenColors.cyan,
+    };
+    return Stack(
+      children: [
+        if (left != null)
+          Positioned(
+            left: LumenSpace.x2,
+            top: LumenSpace.x2,
+            child: _StageTag(left, dot: color),
+          ),
+        if (session.simulated)
+          const Positioned(
+            right: LumenSpace.x2,
+            top: LumenSpace.x2,
+            child: _StageTag('SIMULAÇÃO'),
+          ),
+      ],
+    );
+  }
+}
+
+/// Como o mosaico lê os valores de cada célula: mudança (camadas), confiança (códigos) ou nada.
+enum JevMosaicMode { activity, confidence, placeholder }
+
+/// O mosaico 16 × 8. Cada evento novo dispara uma transição curta (até 240 ms) do mosaico
+/// anterior para o novo: cores e contornos no backbone; nos códigos, as células encaixam no lugar
+/// em onda da esquerda para a direita. Parado entre um evento e outro.
+class JevMosaicView extends StatefulWidget {
+  const JevMosaicView({
+    super.key,
+    required this.grid,
+    this.mode = JevMosaicMode.activity,
+    this.animate = true,
+  });
+
+  final JevGrid? grid;
+  final JevMosaicMode mode;
+  final bool animate;
+
+  @override
+  State<JevMosaicView> createState() => _JevMosaicViewState();
+}
+
+class _JevMosaicViewState extends State<JevMosaicView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    duration: _layerTransition,
+    value: 1,
+  );
+  JevGrid? _from;
+  JevMosaicMode _fromMode = JevMosaicMode.placeholder;
+
+  @override
+  void didUpdateWidget(JevMosaicView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.grid, oldWidget.grid) &&
+        widget.mode == oldWidget.mode) {
+      return;
+    }
+    if (!widget.animate) {
+      _from = null;
+      _t.value = 1;
+      return;
+    }
+    _from = oldWidget.grid;
+    _fromMode = oldWidget.mode;
+    // Os códigos encaixam em onda: um pouco mais longo que a troca de camada.
+    _t.duration = Duration(
+      milliseconds:
+          widget.mode == JevMosaicMode.confidence &&
+              oldWidget.mode != JevMosaicMode.confidence
+          ? 240
+          : _layerTransition.inMilliseconds,
+    );
+    _t.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.infinite,
+    painter: _MosaicPainter(
+      grid: widget.grid,
+      mode: widget.mode,
+      from: _from,
+      fromMode: _fromMode,
+      t: _t,
+    ),
+  );
+}
+
+class _MosaicPainter extends CustomPainter {
+  _MosaicPainter({
+    required this.grid,
+    required this.mode,
+    required this.from,
+    required this.fromMode,
+    required this.t,
+  }) : super(repaint: t);
+
+  final JevGrid? grid;
+  final JevMosaicMode mode;
+  final JevGrid? from;
+  final JevMosaicMode fromMode;
+  final Animation<double> t;
+
+  static const _placeholder = LumenColors.raised;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final columns = grid?.width ?? 16;
+    final rows = grid?.height ?? 8;
+    if (size.isEmpty || columns <= 0 || rows <= 0) return;
+    final cellW = size.width / columns;
+    final cellH = size.height / rows;
+    final gap = math.max(1.0, math.min(cellW, cellH) * 0.1);
+    final radius = Radius.circular(math.min(cellW, cellH) * 0.2);
+    final progress = t.value;
+    final source = from;
+    final sameShape =
+        source != null && source.width == columns && source.height == rows;
+    final fill = Paint()..isAntiAlias = true;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.0, gap * 0.9);
+    final snapping =
+        mode == JevMosaicMode.confidence &&
+        fromMode != JevMosaicMode.confidence;
+    for (var row = 0; row < rows; row++) {
+      for (var column = 0; column < columns; column++) {
+        final cell = row * columns + column;
+        // Onda da esquerda para a direita nos códigos; troca simultânea nas camadas.
+        final delay = snapping ? column / math.max(1, columns - 1) * 0.45 : 0.0;
+        final local = ((progress - delay) / (1 - delay)).clamp(0.0, 1.0);
+        final e = LumenCurves.easeOut.transform(local);
+        final to = _cellColor(grid, cell, mode);
+        final before = sameShape
+            ? _cellColor(source, cell, fromMode)
+            : _placeholder;
+        final color = progress >= 1 ? to : Color.lerp(before, to, e)!;
+        final scale = snapping ? 0.55 + 0.45 * e : 1.0;
+        final rect = Rect.fromLTWH(
+          column * cellW + gap / 2,
+          row * cellH + gap / 2,
+          cellW - gap,
+          cellH - gap,
+        );
+        final shown = scale == 1.0
+            ? rect
+            : Rect.fromCenter(
+                center: rect.center,
+                width: rect.width * scale,
+                height: rect.height * scale,
+              );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(shown, radius),
+          fill..color = color,
+        );
+        // O contorno das camadas: aceso na medida do quanto a célula mudou.
+        if (mode == JevMosaicMode.activity && grid != null) {
+          final now = grid!.values[cell];
+          final was = sameShape && fromMode == JevMosaicMode.activity
+              ? source.values[cell]
+              : now;
+          final activity = (was + (now - was) * e).clamp(0.0, 1.0);
+          if (activity > 0.04) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                shown.deflate(ring.strokeWidth / 2),
+                radius,
+              ),
+              ring..color = LumenColors.paper.withValues(alpha: 0.9 * activity),
+            );
+          }
+        }
+      }
+    }
+  }
+
+  static Color _cellColor(JevGrid? grid, int cell, JevMosaicMode mode) {
+    if (grid == null || mode == JevMosaicMode.placeholder) return _placeholder;
+    final r = grid.rgb[cell * 3].clamp(0.0, 1.0);
+    final g = grid.rgb[cell * 3 + 1].clamp(0.0, 1.0);
+    final b = grid.rgb[cell * 3 + 2].clamp(0.0, 1.0);
+    final color = Color.fromARGB(
+      255,
+      (r * 255).round(),
+      (g * 255).round(),
+      (b * 255).round(),
+    );
+    if (mode != JevMosaicMode.confidence) return color;
+    // Confiança baixa apaga a célula em direção ao fundo; alta, cor cheia.
+    final confidence = grid.values[cell].clamp(0.0, 1.0);
+    return Color.lerp(LumenColors.ink, color, 0.25 + 0.75 * confidence)!;
+  }
+
+  @override
+  bool shouldRepaint(_MosaicPainter oldDelegate) =>
+      !identical(oldDelegate.grid, grid) ||
+      !identical(oldDelegate.from, from) ||
+      oldDelegate.mode != mode;
+}
+
+/// A trilha da passada: 32 marcas do backbone, uma dos códigos, uma por quadro do decodificador.
+///
+/// A altura de cada marca do backbone é o quanto aquela camada mudou o mosaico (a média do
+/// contorno): alta no meio, baixa quando os tokens assentam. A dos códigos é a confiança média, e
+/// a de cada quadro, o detalhe que ele já tem (o tamanho do JPEG). Arrastar o dedo revê o ponto
+/// sob ele, com um clique háptico a cada marca; durante a geração só o que já aconteceu responde.
+class JevLayerRail extends StatefulWidget {
+  const JevLayerRail({
+    super.key,
+    required this.session,
+    required this.position,
+  });
+
+  final RunSession session;
+  final ValueNotifier<int?> position;
+
+  @override
+  State<JevLayerRail> createState() => _JevLayerRailState();
+}
+
+class _JevLayerRailState extends State<JevLayerRail>
+    with SingleTickerProviderStateMixin {
+  // Criado no initState pelo mesmo motivo do palco: lido só no layout, ele podia nascer no dispose.
+  late final AnimationController _fill;
+  late final Animation<double> _fillCurve;
+  int _filled = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fill = AnimationController(
+      vsync: this,
+      duration: _layerTransition,
+      value: 1,
+    );
+    _fillCurve = CurvedAnimation(parent: _fill, curve: LumenCurves.easeOut);
+    _filled = widget.session.jevLatestPosition;
+    widget.session.jevChanged.addListener(_onEvent);
+    widget.session.statusChanged.addListener(_onEvent);
+    widget.position.addListener(_onEvent);
+  }
+
+  @override
+  void didUpdateWidget(JevLayerRail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.session, widget.session)) {
+      oldWidget.session.jevChanged.removeListener(_onEvent);
+      oldWidget.session.statusChanged.removeListener(_onEvent);
+      widget.session.jevChanged.addListener(_onEvent);
+      widget.session.statusChanged.addListener(_onEvent);
+      _filled = widget.session.jevLatestPosition;
+      _fill.value = 1;
+    }
+    if (!identical(oldWidget.position, widget.position)) {
+      oldWidget.position.removeListener(_onEvent);
+      widget.position.addListener(_onEvent);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.session.jevChanged.removeListener(_onEvent);
+    widget.session.statusChanged.removeListener(_onEvent);
+    widget.position.removeListener(_onEvent);
+    _fill.dispose();
+    super.dispose();
+  }
+
+  void _onEvent() {
+    if (!mounted) return;
+    final latest = widget.session.jevLatestPosition;
+    if (latest > _filled) {
+      _filled = latest;
+      if (reduceMotionOf(context)) {
+        _fill.value = 1;
+      } else {
+        _fill.forward(from: 0);
+      }
+    }
+    setState(() {});
+  }
+
+  void _scrub(double x, double width) {
+    final position = _JevRailLayout(widget.session, width).positionAt(x);
+    // Só dá para rever o que já aconteceu.
+    final reachable =
+        position != null && widget.session.jevMomentAt(position) != null;
+    if (!reachable || position == widget.position.value) return;
+    widget.position.value = position;
+    HapticFeedback.selectionClick();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    final viewing = widget.position.value;
+    final text = Theme.of(context).textTheme;
+    final label = _status(session, viewing);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          label: 'Trilha da passada, $label',
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final layout = _JevRailLayout(session, width);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (details) =>
+                        _scrub(details.localPosition.dx, width),
+                    onHorizontalDragStart: (details) =>
+                        _scrub(details.localPosition.dx, width),
+                    onHorizontalDragUpdate: (details) =>
+                        _scrub(details.localPosition.dx, width),
+                    child: RepaintBoundary(
+                      child: SizedBox(
+                        height: 34,
+                        child: CustomPaint(
+                          painter: _JevRailPainter(
+                            session: session,
+                            viewing: viewing,
+                            fill: _fillCurve,
+                            filled: _filled,
+                            width: width,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  SizedBox(
+                    height: 14,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          left: 0,
+                          child: _SegmentLabel('PENSAR', _thinkColor),
+                        ),
+                        Positioned(
+                          right: width - layout.headRight,
+                          child: _SegmentLabel('DECIDIR', _decideColor),
+                        ),
+                        Positioned(
+                          left: layout.decodeLeft,
+                          child: _SegmentLabel('PINTAR', _paintColor),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: LumenSpace.x1),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _legend(session, viewing),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelSmall?.copyWith(
+                  color: LumenColors.faint,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ),
+            if (viewing != null)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  widget.position.value = null;
+                  HapticFeedback.selectionClick();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.only(left: LumenSpace.x2),
+                  child: Text(
+                    session.isRunning ? 'voltar ao vivo' : 'voltar ao fim',
+                    style: text.labelSmall?.copyWith(
+                      color: LumenColors.acid,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+              )
+            else
+              Text(
+                label,
+                style: text.labelSmall?.copyWith(
+                  color: LumenColors.muted,
+                  letterSpacing: 0.2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _status(RunSession session, int? viewing) {
+    if (viewing != null) {
+      return switch (session.jevMomentAt(viewing)) {
+        JevLayerMoment(:final snapshot) =>
+          'revendo a camada ${snapshot.layer} de ${session.jevBackboneLayers}',
+        JevCodesMoment() => 'revendo os códigos',
+        JevFrameMoment(:final index) =>
+          'revendo o quadro $index de ${session.jevFrameSlots}',
+        null => '',
+      };
+    }
+    if (!session.isRunning) {
+      return session.status == RunStatus.done
+          ? '${session.jevBackboneLayers} camadas · ${session.jevFrames.length} quadros'
+          : '${session.jevLayers.length} de ${session.jevBackboneLayers} camadas';
+    }
+    return switch (session.jevCurrentStage) {
+      null => 'aguardando o modelo',
+      JevStageId.text => 'lendo o prompt',
+      JevStageId.backbone =>
+        'camada ${session.jevLayers.length} de ${session.jevBackboneLayers}',
+      JevStageId.head => 'escolhendo os códigos',
+      JevStageId.decode =>
+        'quadro ${session.jevFrames.length} de ${session.jevFrameSlots}',
+    };
+  }
+
+  /// O que a marca sob o dedo diz, ou a legenda das alturas.
+  static String _legend(RunSession session, int? viewing) {
+    if (viewing != null) {
+      return switch (session.jevMomentAt(viewing)) {
+        JevLayerMoment(:final snapshot) =>
+          '${formatSeconds(snapshot.seconds * 1000)} · mudou ${(snapshot.grid.meanValue * 100).round()}%',
+        JevCodesMoment(:final grid) =>
+          'confiança média ${(grid.meanValue * 100).round()}%',
+        JevFrameMoment(:final snapshot) =>
+          '${formatSeconds(snapshot.seconds * 1000)} · camada ${snapshot.layer} do decodificador',
+        null => '',
+      };
+    }
+    return 'altura: mudança · confiança · detalhe';
+  }
+}
+
+class _SegmentLabel extends StatelessWidget {
+  const _SegmentLabel(this.text, this.color);
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: color.withValues(alpha: 0.8),
+      fontSize: 9,
+      letterSpacing: 0.6,
+      height: 1.2,
+    ),
+  );
+}
+
+/// Onde cada marca fica na largura da trilha: as do backbone, a dos códigos (largura dupla) e as
+/// dos quadros, com uma folga entre os três trechos. A pintura e o toque usam a mesma conta.
+class _JevRailLayout {
+  _JevRailLayout(RunSession session, this.width)
+    : layers = session.jevBackboneLayers,
+      frames = session.jevFrameSlots {
+    unit = (width - _gap * 2) / (layers + 2 + frames);
+  }
+
+  static const _gap = 8.0;
+  final double width;
+  final int layers;
+  final int frames;
+  late final double unit;
+
+  double get headLeft => layers * unit + _gap;
+  double get headRight => headLeft + unit * 2;
+  double get decodeLeft => headRight + _gap;
+
+  /// Retângulo horizontal (esquerda, largura) da posição [position], a partir de 1.
+  (double, double) slot(int position) {
+    if (position <= layers) return ((position - 1) * unit, unit);
+    if (position == layers + 1) return (headLeft, unit * 2);
+    return (decodeLeft + (position - layers - 2) * unit, unit);
+  }
+
+  int? positionAt(double x) {
+    if (width <= 0 || unit <= 0) return null;
+    if (x < headLeft - _gap / 2) {
+      return (x / unit).floor().clamp(0, layers - 1) + 1;
+    }
+    if (x < decodeLeft - _gap / 2) return layers + 1;
+    return ((x - decodeLeft) / unit).floor().clamp(0, frames - 1) + layers + 2;
+  }
+}
+
+class _JevRailPainter extends CustomPainter {
+  _JevRailPainter({
+    required this.session,
+    required this.viewing,
+    required this.fill,
+    required this.filled,
+    required this.width,
+  }) : super(repaint: fill);
+
+  final RunSession session;
+  final int? viewing;
+  final Animation<double> fill;
+  final int filled;
+  final double width;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final layout = _JevRailLayout(session, size.width);
+    if (layout.unit <= 0) return;
+    const minHeight = 5.0;
+    final track = size.height;
+    final barInset = math.min(1.5, layout.unit * 0.25);
+    final pending = Paint()..color = LumenColors.line;
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+
+    // A escala vem das camadas depois da primeira: a primeira compara os tokens com o
+    // embedding de onde partiram e pode mudar tudo de uma vez, achatando o resto da curva. Ela
+    // fica cortada no topo.
+    var maxActivity = 0.0;
+    for (final layer in session.jevLayers) {
+      if (layer.layer == 1 && session.jevLayers.length > 1) continue;
+      maxActivity = math.max(maxActivity, layer.grid.meanValue);
+    }
+    var maxFrame = 0;
+    for (final frame in session.jevFrames) {
+      maxFrame = math.max(maxFrame, frame.jpeg.length);
+    }
+    final next = session.isRunning ? session.jevLatestPosition + 1 : -1;
+
+    void bar(int position, double ratio, Color color, bool done) {
+      final (left, slotWidth) = layout.slot(position);
+      final grow = done && position == filled
+          ? fill.value.clamp(0.0, 1.2)
+          : 1.0;
+      final target = minHeight + (track - minHeight) * ratio.clamp(0.0, 1.0);
+      final height = done ? minHeight + (target - minHeight) * grow : minHeight;
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          left + barInset / 2,
+          track - height,
+          math.max(1.0, slotWidth - barInset),
+          height,
+        ),
+        const Radius.circular(1.5),
+      );
+      canvas.drawRRect(rect, done ? (Paint()..color = color) : pending);
+      if (!done && position == next) {
+        canvas.drawRRect(rect, outline..color = color);
+      }
+      if (position == viewing) {
+        canvas.drawRRect(rect.inflate(2), outline..color = LumenColors.paper);
+      }
+    }
+
+    final byLayer = {for (final layer in session.jevLayers) layer.layer: layer};
+    for (var layer = 1; layer <= layout.layers; layer++) {
+      final snapshot = byLayer[layer];
+      bar(
+        layer,
+        snapshot == null || maxActivity <= 0
+            ? 0
+            : snapshot.grid.meanValue / maxActivity,
+        _thinkColor,
+        snapshot != null,
+      );
+    }
+    final codes = session.jevCodes;
+    bar(layout.layers + 1, codes?.meanValue ?? 0, _decideColor, codes != null);
+    for (var index = 1; index <= layout.frames; index++) {
+      final frame = index <= session.jevFrames.length
+          ? session.jevFrames[index - 1]
+          : null;
+      bar(
+        layout.layers + 1 + index,
+        frame == null || maxFrame <= 0 ? 0 : frame.jpeg.length / maxFrame,
+        _paintColor,
+        frame != null,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_JevRailPainter oldDelegate) => true;
+}
+
+/// A linha de etapas da passada: Carregar › Texto › Pensar › Decidir › Pintar › Salvar, com os
+/// segundos que o motor mediu em cada uma. Pronta, vira a barra empilhada com a legenda.
+class JevStageTimeline extends StatelessWidget {
+  const JevStageTimeline({super.key, required this.session});
+
+  final RunSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        session.stagesChanged,
+        session.statusChanged,
+      ]),
+      builder: (context, _) {
+        final parts = _parts(session);
+        final summary = session.status == RunStatus.done;
+        return AnimatedSwitcher(
+          duration: reduceMotionOf(context)
+              ? Duration.zero
+              : LumenDurations.enter,
+          switchInCurve: LumenCurves.easeOut,
+          switchOutCurve: LumenCurves.easeOut,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [...previous, if (current != null) current],
+          ),
+          child: summary
+              ? _JevStageBar(key: const ValueKey('bar'), parts: parts)
+              : _JevStageRow(
+                  key: const ValueKey('row'),
+                  parts: parts,
+                  running: session.isRunning,
+                ),
+        );
+      },
+    );
+  }
+
+  static List<_Part> _parts(RunSession session) {
+    final load = session.stage(RunStageId.load);
+    final save = session.stage(RunStageId.save);
+    final current = session.jevCurrentStage;
+    _Part jev(JevStageId id, String label, Color color) {
+      final span = session.jevStage(id);
+      final seconds = span.seconds;
+      return _Part(
+        label,
+        color,
+        ms: seconds == null ? null : (seconds * 1000).round(),
+        started: span.started,
+        done: span.done,
+        active: span.started && !span.done && current == id,
+      );
+    }
+
+    final loadMs = load.durationMs;
+    final saveMs = save.durationMs;
+    return [
+      _Part(
+        'Carregar',
+        LumenColors.faint,
+        ms: loadMs,
+        started: load.started,
+        done: load.done || current != null,
+        active: current == null && session.isRunning,
+      ),
+      jev(JevStageId.text, 'Texto', LumenColors.cyan),
+      jev(JevStageId.backbone, 'Pensar', _thinkColor),
+      jev(JevStageId.head, 'Decidir', _decideColor),
+      jev(JevStageId.decode, 'Pintar', _paintColor),
+      _Part(
+        'Salvar',
+        LumenColors.muted,
+        ms: saveMs,
+        started: save.started,
+        done: save.done,
+        active: save.started && !save.done && session.isRunning,
+      ),
+    ];
+  }
+}
+
+class _Part {
+  const _Part(
+    this.label,
+    this.color, {
+    required this.ms,
+    required this.started,
+    required this.done,
+    required this.active,
+  });
+
+  final String label;
+  final Color color;
+  final int? ms;
+  final bool started;
+  final bool done;
+  final bool active;
+}
+
+class _JevStageRow extends StatelessWidget {
+  const _JevStageRow({super.key, required this.parts, required this.running});
+
+  final List<_Part> parts;
+  final bool running;
+
+  @override
+  Widget build(BuildContext context) {
+    final spans = <InlineSpan>[];
+    for (final part in parts) {
+      if (spans.isNotEmpty) {
+        spans.add(
+          const TextSpan(
+            text: '  ›  ',
+            style: TextStyle(color: LumenColors.line),
+          ),
+        );
+      }
+      final active = running && part.active;
+      final ms = part.ms;
+      spans.add(
+        TextSpan(
+          text: !active && part.done && ms != null && ms >= 50
+              ? '${part.label} ${formatSeconds(ms)}'
+              : part.label,
+          style: TextStyle(
+            color: active
+                ? part.color
+                : part.done
+                ? LumenColors.muted
+                : LumenColors.faint,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: 20,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text.rich(
+          TextSpan(children: spans),
+          maxLines: 1,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _JevStageBar extends StatelessWidget {
+  const _JevStageBar({super.key, required this.parts});
+
+  final List<_Part> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [
+      for (final part in parts)
+        if ((part.ms ?? 0) >= 50) part,
+    ];
+    final total = shown.fold<int>(0, (sum, part) => sum + part.ms!);
+    if (total <= 0) return const SizedBox(height: 20);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: LumenRadius.pillAll,
+          child: SizedBox(
+            height: 6,
+            child: Row(
+              children: [
+                for (final part in shown)
+                  Expanded(
+                    flex: part.ms!.clamp(total ~/ 60 + 1, total),
+                    child: ColoredBox(
+                      color: part.color,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: LumenSpace.x2),
+        Wrap(
+          spacing: LumenSpace.x3,
+          runSpacing: LumenSpace.x1,
+          children: [
+            for (final part in shown)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: part.color,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const SizedBox(width: 6, height: 6),
+                  ),
+                  const SizedBox(width: LumenSpace.x1),
+                  Text(
+                    '${part.label.toLowerCase()} ${formatSeconds(part.ms!)}',
+                    style: text.labelSmall?.copyWith(
+                      color: LumenColors.muted,
+                      letterSpacing: 0.2,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// As leituras do Jeveration: onde a passada está, quanto o mosaico ainda muda, quão segura a
+/// cabeça ficou, e o aparelho (CPU e memória). Pronta, viram o resumo. Trocam secas, a cada
+/// evento.
+class JevReadings extends StatelessWidget {
+  const JevReadings({super.key, required this.session});
+
+  final RunSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        session.jevChanged,
+        session.telemetryChanged,
+        session.statusChanged,
+      ]),
+      builder: (context, _) {
+        final readings = _readings(session);
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 300 ? 3 : 2;
+            const gap = LumenSpace.x2;
+            final width =
+                ((constraints.maxWidth - gap * (columns - 1)) / columns)
+                    .floorToDouble();
+            return Wrap(
+              spacing: gap,
+              runSpacing: LumenSpace.x3,
+              children: [
+                for (final (label, value) in readings)
+                  SizedBox(
+                    width: width,
+                    child: _ReadingTile(label: label, value: value),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  static List<(String, String)> _readings(RunSession session) {
+    final telemetry = session.lastTelemetry;
+    final cpuTotal = telemetry?.cpuCoresTotal ?? 0;
+    final codes = session.jevCodes;
+    final lastLayer = session.jevLayers.isEmpty ? null : session.jevLayers.last;
+    final confidence = codes == null
+        ? '—'
+        : '${(codes.meanValue * 100).round()}%';
+    if (session.status == RunStatus.done) {
+      // Os mesmos números da legenda das etapas logo acima: pensar é o backbone, sem a cabeça.
+      final think = session.jevStage(JevStageId.backbone).seconds;
+      final paint = session.jevStage(JevStageId.decode).seconds;
+      final used = session.memoryUsedMb;
+      final peak = session.result?.peakMemoryMb ?? telemetry?.peakPssMb ?? 0;
+      return [
+        (
+          'total',
+          session.result == null
+              ? '—'
+              : formatSeconds(session.result!.elapsedMs),
+        ),
+        ('pensar', think == null ? '—' : formatSeconds(think * 1000)),
+        ('pintar', paint == null ? '—' : formatSeconds(paint * 1000)),
+        ('confiança', confidence),
+        (
+          'pico de CPU',
+          cpuTotal > 0
+              ? '${formatDecimal(telemetry!.cpuPeakCores)}/$cpuTotal'
+              : '—',
+        ),
+        (
+          used != null ? 'RAM usada' : 'pico do motor',
+          used != null
+              ? formatMegabytes(used)
+              : (peak > 0 ? formatMegabytes(peak) : '—'),
+        ),
+      ];
+    }
+    return [
+      ('camada', '${session.jevLayers.length}/${session.jevBackboneLayers}'),
+      (
+        'mudança',
+        lastLayer == null
+            ? '—'
+            : '${(lastLayer.grid.meanValue * 100).round()}%',
+      ),
+      ('confiança', confidence),
+      ('pintura', '${session.jevFrames.length}/${session.jevFrameSlots}'),
+      (
+        'CPU',
+        cpuTotal > 0 ? '${formatDecimal(telemetry!.cpuCores)}/$cpuTotal' : '—',
+      ),
+      (
+        'RAM livre',
+        (telemetry?.memoryAvailableMb ?? 0) > 0
+            ? formatMegabytes(telemetry!.memoryAvailableMb)
+            : '—',
+      ),
+    ];
+  }
+}
+
+class _ReadingTile extends StatelessWidget {
+  const _ReadingTile({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: '$label: $value',
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label.toUpperCase(),
+                maxLines: 1,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: LumenColors.faint,
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: LumenColors.paper,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StageTag extends StatelessWidget {
+  const _StageTag(this.text, {this.dot});
+
+  final String text;
+  final Color? dot;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: LumenColors.ink.withValues(alpha: 0.78),
+      borderRadius: LumenRadius.pillAll,
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: LumenSpace.x2,
+        vertical: 3,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dot != null) ...[
+            DecoratedBox(
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              child: const SizedBox(width: 5, height: 5),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            text,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: LumenColors.paper,
+              fontSize: 9.5,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Antes do primeiro evento: o que está acontecendo, parado. O relógio do cabeçalho é o sinal de
+/// vida.
+class _Waiting extends StatelessWidget {
+  const _Waiting({required this.session});
+
+  final RunSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(LumenSpace.x6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.grid_view_rounded,
+              color: LumenColors.line,
+              size: 34,
+            ),
+            const SizedBox(height: LumenSpace.x2),
+            Text(
+              session.isRunning
+                  ? 'Carregando o modelo'
+                  : 'Sem dados da passada',
+              style: text.bodySmall,
+            ),
+            const SizedBox(height: LumenSpace.x1),
+            Text(
+              'Uma passada só: 32 camadas pensam, a cabeça escolhe 128 códigos, 24 camadas pintam.',
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: LumenColors.faint),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A primeira geração prepara arquivos derivados dos pesos: pode levar minutos, e a tela diz
+/// quanto falta a cada evento (a barra é determinada e não anima sozinha).
+class _Converting extends StatelessWidget {
+  const _Converting({required this.event});
+
+  final JevConvertEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final percent = (event.fraction * 100).round();
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(LumenSpace.x6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Preparando os pesos na primeira vez', style: text.bodyMedium),
+            const SizedBox(height: LumenSpace.x1),
+            Text(
+              '${event.file} · $percent%',
+              style: text.bodySmall?.copyWith(
+                color: LumenColors.muted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: LumenSpace.x3),
+            ClipRRect(
+              borderRadius: LumenRadius.pillAll,
+              child: SizedBox(
+                height: 4,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: event.fraction,
+                    child: const ColoredBox(
+                      color: LumenColors.acid,
+                      child: SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: LumenSpace.x2),
+            Text(
+              'Só acontece uma vez; as próximas gerações começam direto.',
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: LumenColors.faint),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

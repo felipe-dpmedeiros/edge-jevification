@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12+ ignora windowBackground como splash e usa a API propria. Aqui o icone animado
+    usa os mesmos caminhos do SVG. A duracao informa o tempo da animacao; a atividade segura
+    o splash ate o Flutter desenhar o primeiro quadro (ver MainActivity).
+-->
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/lumen_ink</item>
+        <item name="android:windowSplashScreenBackground">@color/lumen_ink</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/brand_splash_animated</item>
+        <item name="android:windowSplashScreenAnimationDuration">600</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/lumen_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/lumen_ink</item>
+        <item name="android:navigationBarColor">@color/lumen_ink</item>
+    </style>
+    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/lumen_ink</item>
+    </style>
+</resources>

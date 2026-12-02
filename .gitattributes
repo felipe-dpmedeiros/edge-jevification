@@ -1,0 +1,9 @@
+* text=auto
+*.patch text eol=lf
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.webp binary
+*.jar binary
+*.gguf binary

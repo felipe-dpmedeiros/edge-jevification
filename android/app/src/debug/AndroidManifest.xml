@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Flutter needs cleartext to the host during hot reload in debug builds. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+</manifest>

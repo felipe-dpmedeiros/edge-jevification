@@ -1,0 +1,177 @@
+package io.github.felipedpmedeiros.edgejevification.engine
+
+/**
+ * What a file is for. The engine finds each file of a pack by its kind:
+ *  - [TEXT_ENCODER]: the Qwen3.5-4B backbone (GGUF, run by llama.cpp);
+ *  - [LORA]: the Jeveration adapter of the backbone (llama.cpp LoRA GGUF);
+ *  - [CHECKPOINT]: the rest of Jeveration (decision tokens, image head, codebook, ViT decoder, CLIP text tower);
+ *  - [TEXT_ENCODER_VISION]: the Qwen3.5-4B vision tower (mmproj), only for photo edits;
+ *  - [DECODER_SOURCE]: the decoder's source-image branch, only for photo edits.
+ */
+internal enum class ArtifactKind { TEXT_ENCODER, TEXT_ENCODER_VISION, LORA, CHECKPOINT, DECODER_SOURCE }
+
+/** A pinned download: exact revision, byte size and SHA-256. */
+internal data class ModelArtifact(
+    val kind: ArtifactKind,
+    /** Hugging Face repository, or "owner/repo" of a GitHub release. */
+    val repoId: String,
+    val filename: String,
+    /** Hugging Face commit, or the GitHub release tag. */
+    val revision: String,
+    val bytes: Long,
+    val sha256: String,
+    /** Full URL when the file is not on the Hugging Face Hub (GitHub release assets). */
+    val directUrl: String? = null,
+) {
+    val cacheFilename: String
+        get() = filename.substringAfterLast('/').substringAfterLast('\\')
+    val url: String get() = directUrl ?: "https://huggingface.co/$repoId/resolve/$revision/$filename"
+    val cacheKey: String get() = "$repoId@$revision/$cacheFilename"
+}
+
+/** Anything the download service installs: a set of pinned files. */
+internal interface DownloadablePack {
+    val id: String
+    val shortName: String
+    val artifacts: List<ModelArtifact>
+    val totalBytes: Long
+}
+
+/**
+ * Jeveration (arXiv 2611.24738) is not a diffusion model: a Qwen3.5-4B backbone reads the prompt and 128 decision tokens,
+ * a head picks 128 image codes and a ViT decoder paints 512 × 512 in one pass. Its engine (liblumenjev.so) runs in its
+ * own worker process.
+ */
+internal enum class ModelFamily { JEVERATION }
+
+internal data class ImagePack(
+    override val id: String,
+    val name: String,
+    override val shortName: String,
+    val description: String,
+    val tier: String,
+    val family: ModelFamily,
+    override val artifacts: List<ModelArtifact>,
+    val license: String,
+    val sizes: List<Int>,
+    val defaultResolution: Int,
+    val defaultSteps: Int,
+    val cfgScale: Float,
+    val supportsEditing: Boolean,
+    val maxSteps: Int = 1,
+    val lockedSampling: Boolean = true,
+) : DownloadablePack {
+    override val totalBytes: Long get() = artifacts.sumOf(ModelArtifact::bytes)
+    fun artifact(kind: ArtifactKind): ModelArtifact? = artifacts.firstOrNull { it.kind == kind }
+}
+
+internal object ModelCatalog {
+    const val JEVERATION_ID = "jeveration-512"
+    const val JEVERATION_EDIT_ID = "jeveration-512-edit"
+
+    /** The pack the app opens on. */
+    const val FAST_ID = JEVERATION_ID
+
+    /** Where the converted Jeveration weights are published (release assets of this project). */
+    private const val WEIGHTS_REPO = "felipe-dpmedeiros/edge-jevification"
+    private const val WEIGHTS_TAG = "weights-v1"
+
+    private fun releaseAsset(kind: ArtifactKind, filename: String, bytes: Long, sha256: String) = ModelArtifact(
+        kind = kind,
+        repoId = WEIGHTS_REPO,
+        filename = filename,
+        revision = WEIGHTS_TAG,
+        bytes = bytes,
+        sha256 = sha256,
+        directUrl = "https://github.com/$WEIGHTS_REPO/releases/download/$WEIGHTS_TAG/$filename",
+    )
+
+    /** unsloth's Qwen3.5-4B Q4_K_M, as published; the Jeveration adapter is applied at run time. */
+    val jevBackbone = ModelArtifact(
+        kind = ArtifactKind.TEXT_ENCODER,
+        repoId = "unsloth/Qwen3.5-4B-GGUF",
+        filename = "Qwen3.5-4B-Q4_K_M.gguf",
+        revision = "e87f176479d0855a907a41277aca2f8ee7a09523",
+        bytes = 2_740_937_888L,
+        sha256 = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+    )
+
+    /**
+     * Converted from the official `jeveration.pt` by `tools/jev_convert.py`: the rank-256 LoRA of the backbone in the
+     * llama.cpp adapter format, in Q8_0 (F16 doubles the backbone's time on a phone CPU).
+     */
+    val jevLora = releaseAsset(
+        ArtifactKind.LORA, "jev-lora.gguf", 518_089_568L,
+        "14e0b9d449a64a4c7ad47d57d9737a69d37db53b8a17513690d8e302c24123ca",
+    )
+
+    /**
+     * Converted from `jeveration.pt`, `decoder512.pt`, the TA-TiTok codebook and the CLIP ViT-L/14-336 text tower:
+     * decision tokens, image head, codebook, 24-layer ViT decoder and the decoder's text encoder.
+     */
+    val jevHeads = releaseAsset(
+        ArtifactKind.CHECKPOINT, "jev-heads.gguf", 1_025_666_592L,
+        "15fa80e348cf87127b1b28b30b0db907ed6d2bedac17440ce1a8eee735f255f0",
+    )
+
+    /** The source-image branch of `source_decoder512.pt` (the rest of that file is `decoder512.pt`). */
+    val jevSourceBranch = releaseAsset(
+        ArtifactKind.DECODER_SOURCE, "jev-source.gguf", 18_361_888L,
+        "cc44e772b169dc51ea3b93676009e7e40f258269ebb02749578b26dfc706db9c",
+    )
+
+    /** Qwen3.5-4B vision tower (mmproj, Q8_0), for photo edits: a 512 × 512 photo becomes 256 tokens. */
+    val jevVision = ModelArtifact(
+        kind = ArtifactKind.TEXT_ENCODER_VISION,
+        repoId = "ggml-org/Qwen3.5-4B-GGUF",
+        filename = "mmproj-Qwen3.5-4B-Q8_0.gguf",
+        revision = "8d43d974efc48399cb58957ad49c8b26bf5a109c",
+        bytes = 366_894_560L,
+        sha256 = "5a5ba634d46f9888599963bfc52194eadf099e1efdbee46d71957d911cf62654",
+    )
+
+    val jeveration = ImagePack(
+        id = JEVERATION_ID,
+        name = "Jeveration · 512 px · uma passada",
+        shortName = "Jeveration",
+        description = "Gera a imagem numa passada só, sem difusão: o Qwen3.5-4B lê o prompt e 128 tokens de decisão, uma cabeça escolhe 128 códigos e um decodificador ViT pinta 512 × 512. Cerca de 15 s num celular com 4 núcleos rápidos, prompts em inglês. Pico de ~5 GB de RAM.",
+        tier = "fast",
+        family = ModelFamily.JEVERATION,
+        artifacts = listOf(jevBackbone, jevLora, jevHeads),
+        license = "Apache-2.0",
+        sizes = listOf(512),
+        defaultResolution = 512,
+        defaultSteps = 1,
+        cfgScale = 1f,
+        supportsEditing = false,
+    )
+
+    /**
+     * The same pack and the photo-edit files. Six fixed tasks from the paper (anime, Ghibli and watercolor styles;
+     * colorize; an edge drawing or a depth map with a caption), not free-form instructions.
+     */
+    val jeverationEdit = jeveration.copy(
+        id = JEVERATION_EDIT_ID,
+        name = "Jeveration · 512 px · edição",
+        shortName = "Jeveration Edit",
+        description = "${jeveration.description} Com a torre de visão: anime, Ghibli e aquarela a partir de uma foto, colorir foto em preto e branco, e desenho ou mapa de profundidade virando imagem. ~40 s na primeira edição de uma foto; variações da mesma foto, ~16 s.",
+        artifacts = jeveration.artifacts + jevVision + jevSourceBranch,
+        supportsEditing = true,
+    )
+
+    val builtIn: List<ImagePack> = listOf(jeveration, jeverationEdit)
+
+    val packs: List<ImagePack> get() = builtIn
+
+    /** Everything the download service may install. */
+    val allPacks: List<ImagePack> get() = packs
+
+    fun find(id: String?): ImagePack? = allPacks.firstOrNull { it.id == id }
+
+    fun findDownloadable(id: String?): DownloadablePack? = find(id)
+
+    fun require(id: String?): ImagePack = find(id) ?: throw io.github.felipedpmedeiros.edgejevification.AiHostException(
+        "UNKNOWN_MODEL",
+        "Modelo de imagem desconhecido: $id",
+    )
+}

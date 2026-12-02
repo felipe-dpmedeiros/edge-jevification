@@ -1,0 +1,247 @@
+/// O catálogo v2 que o host manda, para testes de widget e de controlador.
+///
+/// O app só tem o cartão do Jeveration: receita `instant` (uma passada, 512 × 512) e o
+/// complemento `vision` (torre de visão + ramo da foto), que liga a edição de fotos. Ids, textos,
+/// arquivos e bytes espelham `ImageCards.kt`, `CatalogV2.kt` e `ModelCatalog.kt`.
+library;
+
+/// Só texto para imagem.
+const jevPack = 'jeveration-512';
+
+/// Texto para imagem e edição de fotos (com o complemento `vision`).
+const jevEditPack = 'jeveration-512-edit';
+
+const jevBackboneBytes = 2740937888;
+const jevLoraBytes = 518089568;
+const jevHeadsBytes = 1025666592;
+const jevVisionBytes = 366894560;
+const jevSourceBytes = 18361888;
+
+/// O que o pacote de texto para imagem ocupa (4,28 GB).
+const jevBaseBytes = jevBackboneBytes + jevLoraBytes + jevHeadsBytes;
+
+/// O complemento "Editar fotos" (385 MB).
+const jevAddOnBytes = jevVisionBytes + jevSourceBytes;
+
+/// O pacote com edição (4,67 GB).
+const jevEditBytes = jevBaseBytes + jevAddOnBytes;
+
+const _repo = 'felipe-dpmedeiros/edge-jevification';
+
+Map<String, Object?> _component(
+  String kind,
+  String label,
+  String repo,
+  String file,
+  String revision,
+  int bytes, {
+  required bool ready,
+  String role = 'base',
+}) => {
+  'kind': kind,
+  'label': label,
+  'repo': repo,
+  'file': file,
+  'revision': revision,
+  'bytes': bytes,
+  'ready': ready,
+  'roles': [role],
+  'sharedWith': <String>[],
+};
+
+/// Uma combinação instalável. O que já está no aparelho conta como presente; o pacote que o
+/// serviço baixa tem 42% do que falta em arquivo parcial.
+Map<String, Object?> _variant(
+  String packId, {
+  required List<String> addOns,
+  required List<String> capabilities,
+  required int total,
+  required int present,
+  required bool downloading,
+}) {
+  final missing = total - present;
+  final partial = downloading ? (missing * 0.42).round() : 0;
+  return {
+    'recipe': 'instant',
+    'encoder': 'default',
+    'precision': 'q4_0',
+    'addOns': addOns,
+    'packId': packId,
+    'installed': missing == 0,
+    'installing': downloading,
+    'totalBytes': total,
+    'missingBytes': missing - partial,
+    'progress': (present + partial) / total,
+    'capabilities': capabilities,
+  };
+}
+
+Map<String, Object?> _alias({List<String> addOns = const []}) => {
+  'card': 'jeveration',
+  'recipe': 'instant',
+  'encoder': 'default',
+  'precision': 'q4_0',
+  'addOns': addOns,
+};
+
+/// [installed] são ids de pacote completos no aparelho ([jevEditPack] inclui o de texto para
+/// imagem, como no aparelho: os arquivos são os mesmos); [downloading] é o que o serviço baixa.
+Map<Object?, Object?> catalogFixture({
+  Set<String> installed = const {},
+  String? downloading,
+  int freeStorageBytes = 20000000000,
+}) {
+  final baseReady =
+      installed.contains(jevPack) || installed.contains(jevEditPack);
+  final addOnReady = installed.contains(jevEditPack);
+  final base = _variant(
+    jevPack,
+    addOns: const [],
+    capabilities: const ['text_to_image'],
+    total: jevBaseBytes,
+    present: baseReady ? jevBaseBytes : 0,
+    downloading: downloading == jevPack,
+  );
+  final edit = _variant(
+    jevEditPack,
+    addOns: const ['vision'],
+    capabilities: const ['text_to_image', 'reference_edit'],
+    total: jevEditBytes,
+    present: (baseReady ? jevBaseBytes : 0) + (addOnReady ? jevAddOnBytes : 0),
+    downloading: downloading == jevEditPack,
+  );
+  final downloaded = switch (downloading) {
+    jevPack => base,
+    jevEditPack => edit,
+    _ => null,
+  };
+  return {
+    'version': 2,
+    'freeStorageBytes': freeStorageBytes,
+    'download': downloaded == null
+        ? null
+        : {
+            'packId': downloading,
+            'phase': 'downloading',
+            'downloadedBytes':
+                ((downloaded['progress'] as double) *
+                        (downloaded['totalBytes'] as int))
+                    .round(),
+            'bytesPerSecond': 12500000,
+            'error': null,
+          },
+    'aliases': {
+      jevPack: _alias(),
+      jevEditPack: _alias(addOns: const ['vision']),
+    },
+    'cards': [
+      {
+        'id': 'jeveration',
+        'name': 'Jeveration (instantâneo)',
+        'role': 'fast',
+        'status': 'recommended',
+        'summary':
+            'Imagem de 512 px em ~15 s, prompts em inglês. Uma passada só, sem passos de '
+            'difusão: dá para ver o modelo pensando, escolhendo e pintando.',
+        'family': 'jeveration',
+        'custom': false,
+        'license': {
+          'name': 'Apache-2.0',
+          'commercial': 'yes',
+          'note':
+              'Pesos do Jeveration e backbone Qwen3.5-4B sob Apache-2.0. Qualidade de '
+              'rascunho; entende só inglês.',
+          'attribution': null,
+        },
+        'capabilities': const ['text_to_image'],
+        'sizes': const [512],
+        'defaultResolution': 512,
+        'recipes': [
+          {
+            'id': 'instant',
+            'label': 'Instantâneo',
+            'summary':
+                'Uma passada: 32 camadas pensam, uma cabeça escolhe 128 códigos, 24 camadas '
+                'pintam. Sem passos, CFG ou prompt negativo.',
+            'kind': 'distilled',
+            'steps': 1,
+            'maxSteps': 1,
+            'locked': true,
+            'status': 'available',
+            'precisions': const ['q4_0'],
+            'precisionNotes': const <String, String>{},
+            'referenceSeconds': const {'512': 12},
+          },
+        ],
+        'encoders': [
+          {
+            'id': 'default',
+            'label': 'Padrão',
+            'summary': 'O encoder oficial do modelo.',
+          },
+        ],
+        'addOns': [
+          {
+            'id': 'vision',
+            'label': 'Editar fotos',
+            'summary':
+                'Torre de visão do Qwen3.5-4B: anime, Ghibli, aquarela e colorir a partir de '
+                'uma foto, e desenho ou mapa de profundidade virando imagem.',
+            'bytes': jevAddOnBytes,
+            'unlocks': const ['reference_edit'],
+          },
+        ],
+        'variants': [base, edit],
+        'components': [
+          _component(
+            'TEXT_ENCODER',
+            'Backbone (Qwen3.5-4B)',
+            'unsloth/Qwen3.5-4B-GGUF',
+            'Qwen3.5-4B-Q4_K_M.gguf',
+            'e87f176479d0855a907a41277aca2f8ee7a09523',
+            jevBackboneBytes,
+            ready: baseReady,
+          ),
+          _component(
+            'LORA',
+            'Adaptador LoRA',
+            _repo,
+            'jev-lora.gguf',
+            'weights-v1',
+            jevLoraBytes,
+            ready: baseReady,
+          ),
+          _component(
+            'CHECKPOINT',
+            'Cabeça e decodificador',
+            _repo,
+            'jev-heads.gguf',
+            'weights-v1',
+            jevHeadsBytes,
+            ready: baseReady,
+          ),
+          _component(
+            'TEXT_ENCODER_VISION',
+            'Torre de visão',
+            'ggml-org/Qwen3.5-4B-GGUF',
+            'mmproj-Qwen3.5-4B-Q8_0.gguf',
+            '8d43d974efc48399cb58957ad49c8b26bf5a109c',
+            jevVisionBytes,
+            ready: addOnReady,
+            role: 'addOn:vision',
+          ),
+          _component(
+            'DECODER_SOURCE',
+            'Ramo da foto (edição)',
+            _repo,
+            'jev-source.gguf',
+            'weights-v1',
+            jevSourceBytes,
+            ready: addOnReady,
+            role: 'addOn:vision',
+          ),
+        ],
+      },
+    ],
+  };
+}

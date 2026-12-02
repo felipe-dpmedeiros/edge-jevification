@@ -1,0 +1,17 @@
+diff --git a/src/models/qwen35.cpp b/src/models/qwen35.cpp
+index 5b05fc6..52d5dae 100644
+--- a/src/models/qwen35.cpp
++++ b/src/models/qwen35.cpp
+@@ -233,6 +233,12 @@ llama_model_qwen35::graph::graph(const llm_graph_params & params) :
+         ggml_build_forward_expand(gf, embd);
+     }
+ 
++    // LumenJev: with embeddings on the caller only reads t_embd (the final normed states). The vocabulary head would
++    // cost 128 rows x 248320 x 2560 = 163 GFLOP in Q6_K that is not even repacked, so skip it.
++    if (cparams.embeddings) {
++        return;
++    }
++
+     // LM head
+     cur = build_lora_mm(model.output, cur, model.output_s);
+ 

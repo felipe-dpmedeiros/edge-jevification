@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    O mesmo hexadecimal precisa valer para a janela, para o fundo do splash do sistema e para
+    StartupPalette.background no Dart. Qualquer diferença entre os três vira uma piscada no
+    instante em que o Android entrega a tela ao Flutter.
+-->
+<resources>
+    <color name="lumen_ink">#10120F</color>
+    <color name="lumen_acid">#D9FF63</color>
+</resources>

@@ -1,0 +1,320 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'core/ai_host.dart';
+import 'core/catalog/catalog_controller.dart';
+import 'core/catalog/catalog_scope.dart';
+import 'core/generation_controller.dart';
+import 'core/licenses.dart';
+import 'core/perf/perf_store.dart';
+import 'core/settings_store.dart';
+import 'core/startup_signals.dart';
+import 'design/kit/design.dart' show AppTheme;
+import 'features/create/create_draft.dart';
+import 'features/create/create_screen.dart';
+import 'features/edit/jev_edit_screen.dart';
+import 'features/gallery/gallery_screen.dart';
+import 'features/models/models_screen.dart';
+import 'features/settings/settings_screen.dart';
+import 'theme/app_theme.dart';
+import 'widgets/lumen_logo.dart';
+import 'widgets/startup_reveal.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Antes do runApp: o nativo pode avisar que o splash saiu já no primeiro quadro, e um ouvinte
+  // instalado depois perderia o aviso.
+  StartupSignals.install();
+  registerThirdPartyLicenses();
+  // A ondulação do Material 3 (InkSparkle) é um shader: compilar agora, com a GPU ociosa.
+  unawaited(AppTheme.warmUpInkSparkle());
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
+  await LumenLogo.preload();
+  // Antes do primeiro quadro: Criar já abre nos ajustes da última sessão.
+  final store = await SettingsStore.load();
+  runApp(EdgeJevificationApp(store: store));
+}
+
+/// Estado da sessão compartilhado por todas as abas.
+class StudioScope extends InheritedNotifier<GenerationController> {
+  const StudioScope({
+    super.key,
+    required GenerationController controller,
+    required super.child,
+  }) : super(notifier: controller);
+
+  static GenerationController of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<StudioScope>();
+    assert(scope != null, 'StudioScope não encontrado na árvore de widgets.');
+    return scope!.notifier!;
+  }
+}
+
+class EdgeJevificationApp extends StatefulWidget {
+  const EdgeJevificationApp({super.key, this.store});
+
+  /// Seleção e ajustes da última sessão. Ausente nos testes: aí nada vai para o disco.
+  final SettingsStore? store;
+
+  @override
+  State<EdgeJevificationApp> createState() => _EdgeJevificationAppState();
+}
+
+class _EdgeJevificationAppState extends State<EdgeJevificationApp> {
+  /// A home terminou de montar o inventário inicial. A abertura fica no ar até aqui (com teto).
+  bool _ready = false;
+
+  /// A geração e o catálogo valem para o app inteiro: moram acima do Navigator.
+  late final GenerationController _controller = GenerationController(
+    settings: widget.store?.generation,
+    store: widget.store,
+  );
+
+  late final CatalogController _catalog = CatalogController(
+    store: _controller.store,
+    generation: _controller,
+  );
+
+  @override
+  void dispose() {
+    _controller.store.flush();
+    _catalog.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Edge Jevification',
+    debugShowCheckedModeBanner: false,
+    theme: buildLumenTheme(),
+    // Texto grande do sistema vale até 1,35: acima disso os controles de 48 dp deixam de caber.
+    builder: (context, child) => MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.35,
+      child: StudioScope(
+        controller: _controller,
+        child: CatalogScope(controller: _catalog, child: child!),
+      ),
+    ),
+    home: StartupReveal(
+      ready: _ready,
+      start: StartupSignals.splashRemoved,
+      child: StudioShell(
+        controller: _controller,
+        catalog: _catalog,
+        onReady: () {
+          if (!_ready && mounted) setState(() => _ready = true);
+        },
+      ),
+    ),
+  );
+}
+
+class StudioShell extends StatefulWidget {
+  const StudioShell({
+    super.key,
+    required this.controller,
+    required this.catalog,
+    this.onReady,
+  });
+
+  /// Chamado uma vez, quando o inventário inicial terminou.
+  final VoidCallback? onReady;
+  final GenerationController controller;
+  final CatalogController catalog;
+
+  @override
+  State<StudioShell> createState() => _StudioShellState();
+}
+
+class _StudioShellState extends State<StudioShell> {
+  GenerationController get _controller => widget.controller;
+  CatalogController get _catalog => widget.catalog;
+
+  /// Um ajuste mexido segundos antes de o app sair da frente ainda está esperando para ir ao
+  /// disco; sem isto ele se perderia se o Android encerrasse o processo em segundo plano.
+  late final AppLifecycleListener _lifecycle;
+
+  /// O rascunho é um só: Criar e Editar escrevem nele, e a Galeria manda "Recriar" e "Editar".
+  late final CreateDraft _draft = CreateDraft(
+    store: _controller.store,
+    initialPrompt: 'A lone pine tree on a small island in a calm lake at dawn.',
+  );
+
+  /// A aba Editar pede a geração em Criar, onde a passada aparece ao vivo.
+  final _generateSignal = ValueNotifier<int>(0);
+
+  int _index = 0;
+  List<GalleryItem> _gallery = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _controller.store.flush(),
+      onPause: () => _controller.store.flush(),
+    );
+    _boot();
+  }
+
+  /// Status do motor, catálogo e galeria em paralelo. Um erro aqui não pode prender a abertura.
+  Future<void> _boot() async {
+    try {
+      await Future.wait<void>([
+        _controller.refreshStatus(),
+        _catalog.refresh(),
+        _loadGallery(),
+        _loadPerf(),
+      ]);
+    } finally {
+      if (mounted) widget.onReady?.call();
+    }
+  }
+
+  /// Tempos medidos neste aparelho (files/perf). Sem o host (testes), ficam só na memória.
+  Future<void> _loadPerf() async {
+    final paths = await AiHost.storagePaths();
+    final perf = await PerfStore.load(paths?['filesDir']);
+    if (mounted) _catalog.perf = perf;
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _draft.dispose();
+    _generateSignal.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadGallery() async {
+    final items = await AiHostEditing.listGallery();
+    if (!mounted) return;
+    setState(() => _gallery = items);
+  }
+
+  /// "Editar" de qualquer lugar (resultado de Criar, Galeria): a imagem vira a foto da aba Editar.
+  void _openEditor(ImageSourceRef source) {
+    if (source.kind == 'file' && !File(source.value).existsSync()) {
+      _toast('A imagem não está mais no aparelho.');
+      return;
+    }
+    _draft.setPhotos([source], mode: PhotoMode.edit);
+    setState(() => _index = 1);
+  }
+
+  /// Editar › "Editar": volta a Criar e gera lá, com a passada ao vivo.
+  void _startEdit() {
+    setState(() => _index = 0);
+    // Depois do quadro: a aba Criar já está na frente quando a geração começa.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _generateSignal.value++;
+    });
+  }
+
+  /// "Variação" e "Recriar" da Galeria: a descrição daquela imagem em Criar; Recriar também fixa
+  /// a semente. A foto de uma edição não fica guardada, então ela é pedida de novo.
+  void _fromGallery(GalleryItem item, {required bool keepSeed}) {
+    final prompt = item.prompt?.trim();
+    if (prompt == null || prompt.isEmpty) return;
+    _draft.recreate(prompt: prompt, seed: keepSeed ? item.seed : null);
+    if (!keepSeed) _draft.setSeedLocked(false);
+    if (item.photoMode == null) _draft.clearPhotos();
+    setState(() => _index = 0);
+    _toast(
+      item.photoMode != null
+          ? 'Descrição pronta. Escolha de novo a foto da edição.'
+          : keepSeed
+          ? 'Mesma descrição e semente. É só gerar.'
+          : 'Mesma descrição, outra semente. É só gerar.',
+    );
+  }
+
+  void _toast(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _openSettings() => Navigator.of(context).push(SettingsScreen.route());
+
+  void _onGenerated(GeneratedImage image) {
+    _catalog.recordGeneration(image.result, photo: image.photoMode != null);
+    _loadGallery();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      CreateScreen(
+        active: _index == 0,
+        draft: _draft,
+        onOpenSettings: _openSettings,
+        onOpenEditor: _openEditor,
+        onOpenModels: () => setState(() => _index = 3),
+        onGenerated: _onGenerated,
+        generateSignal: _generateSignal,
+      ),
+      JevEditScreen(
+        draft: _draft,
+        onStart: _startEdit,
+        onOpenSettings: _openSettings,
+      ),
+      GalleryScreen(
+        items: _gallery,
+        onEdit: (item) => _openEditor(item.source),
+        onVariation: (item) => _fromGallery(item, keepSeed: false),
+        onRecreate: (item) => _fromGallery(item, keepSeed: true),
+        onUseAsReference: (item) => _openEditor(item.source),
+        onRefresh: _loadGallery,
+        onCreate: () => setState(() => _index = 0),
+      ),
+      ModelsScreen(
+        active: _index == 3,
+        onUseImage: () => setState(() => _index = 0),
+        onOpenSettings: _openSettings,
+      ),
+    ];
+    return Scaffold(
+      body: IndexedStack(index: _index, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (value) => setState(() => _index = value),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.auto_awesome_outlined),
+            selectedIcon: Icon(Icons.auto_awesome_rounded),
+            label: 'Criar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.auto_fix_high_outlined),
+            selectedIcon: Icon(Icons.auto_fix_high_rounded),
+            label: 'Editar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.photo_library_outlined),
+            selectedIcon: Icon(Icons.photo_library_rounded),
+            label: 'Galeria',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.memory_outlined),
+            selectedIcon: Icon(Icons.memory_rounded),
+            label: 'Modelos',
+          ),
+        ],
+      ),
+    );
+  }
+}

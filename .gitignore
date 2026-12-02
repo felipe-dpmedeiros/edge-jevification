@@ -1,0 +1,43 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+**/doc/api/
+test/failures/
+app.*.symbols
+app.*.map.json
+
+# Editors and OS
+*.iml
+*.ipr
+*.iws
+.idea/
+.history
+.DS_Store
+*.swp
+*.log
+__pycache__/
+*.pyc
+
+# Android
+/android/app/debug
+/android/app/profile
+/android/app/release
+android/app/.cxx/
+android/build/
+android/app/build/
+android/.gradle/
+android/.kotlin/
+android/local.properties
+
+# Command-line builds of the engine (native/build-jev-*.cmd)
+native/build-*/
+
+# Model files never go in git: the app downloads them (docs/BUILDING.md tells where from)
+*.gguf
+*.pt
+*.safetensors
+/models/
