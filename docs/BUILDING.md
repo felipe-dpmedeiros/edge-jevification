@@ -111,14 +111,16 @@ runs it there; it refuses to start with less than 5 GB of free memory.
 
 ## The weights
 
-The app downloads five files and checks each one's SHA-256 (see `engine/ModelCatalog.kt`):
+The app downloads five files from Hugging Face, each at a pinned revision, and checks each one's SHA-256 (see
+`engine/ModelCatalog.kt`):
 
-- from Hugging Face, at pinned revisions: `Qwen3.5-4B-Q4_K_M.gguf` (unsloth) and, for photo edits,
+- the backbone as published: `Qwen3.5-4B-Q4_K_M.gguf` (unsloth) and, for photo edits,
   `mmproj-Qwen3.5-4B-Q8_0.gguf` (ggml-org);
-- from the `weights-v1` release of this repository: `jev-heads.gguf`, `jev-lora.gguf` and, for photo edits,
-  `jev-source.gguf`.
+- from [felipedpm/Jeveration-GGUF](https://huggingface.co/felipedpm/Jeveration-GGUF): `jev-heads.gguf`,
+  `jev-lora.gguf` and, for photo edits, `jev-source.gguf`.
 
-The last three are the official Jeveration weights converted for ggml. To convert them yourself (Python 3.10+
+The last three are the official Jeveration weights converted for ggml; the model card of that repository credits
+the original authors. To convert them yourself (Python 3.10+
 with numpy; the `gguf` package comes from the llama.cpp submodule): the converter reads the sources over HTTP
 range requests, so the original 5.7 GB are never written to disk, and it reads the PyTorch files with a
 restricted reader that does not run pickle code.

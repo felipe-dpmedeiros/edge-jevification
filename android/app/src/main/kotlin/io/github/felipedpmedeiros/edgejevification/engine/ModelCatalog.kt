@@ -10,22 +10,20 @@ package io.github.felipedpmedeiros.edgejevification.engine
  */
 internal enum class ArtifactKind { TEXT_ENCODER, TEXT_ENCODER_VISION, LORA, CHECKPOINT, DECODER_SOURCE }
 
-/** A pinned download: exact revision, byte size and SHA-256. */
+/** A pinned download from the Hugging Face Hub: exact revision, byte size and SHA-256. */
 internal data class ModelArtifact(
     val kind: ArtifactKind,
-    /** Hugging Face repository, or "owner/repo" of a GitHub release. */
+    /** Hugging Face repository. */
     val repoId: String,
     val filename: String,
-    /** Hugging Face commit, or the GitHub release tag. */
+    /** Hugging Face commit. */
     val revision: String,
     val bytes: Long,
     val sha256: String,
-    /** Full URL when the file is not on the Hugging Face Hub (GitHub release assets). */
-    val directUrl: String? = null,
 ) {
     val cacheFilename: String
         get() = filename.substringAfterLast('/').substringAfterLast('\\')
-    val url: String get() = directUrl ?: "https://huggingface.co/$repoId/resolve/$revision/$filename"
+    val url: String get() = "https://huggingface.co/$repoId/resolve/$revision/$filename"
     val cacheKey: String get() = "$repoId@$revision/$cacheFilename"
 }
 
@@ -72,18 +70,20 @@ internal object ModelCatalog {
     /** The pack the app opens on. */
     const val FAST_ID = JEVERATION_ID
 
-    /** Where the converted Jeveration weights are published (release assets of this project). */
-    private const val WEIGHTS_REPO = "felipe-dpmedeiros/edge-jevification"
-    private const val WEIGHTS_TAG = "weights-v1"
+    /**
+     * Where the converted Jeveration weights are published: a Hugging Face repository whose model card credits the
+     * original model, pinned to one commit so that a later upload never changes what installed apps download.
+     */
+    private const val WEIGHTS_REPO = "felipedpm/Jeveration-GGUF"
+    private const val WEIGHTS_REVISION = "218ebd49ec606eea9f1940dfe1386c75f2967ef3"
 
-    private fun releaseAsset(kind: ArtifactKind, filename: String, bytes: Long, sha256: String) = ModelArtifact(
+    private fun convertedWeights(kind: ArtifactKind, filename: String, bytes: Long, sha256: String) = ModelArtifact(
         kind = kind,
         repoId = WEIGHTS_REPO,
         filename = filename,
-        revision = WEIGHTS_TAG,
+        revision = WEIGHTS_REVISION,
         bytes = bytes,
         sha256 = sha256,
-        directUrl = "https://github.com/$WEIGHTS_REPO/releases/download/$WEIGHTS_TAG/$filename",
     )
 
     /** unsloth's Qwen3.5-4B Q4_K_M, as published; the Jeveration adapter is applied at run time. */
@@ -100,7 +100,7 @@ internal object ModelCatalog {
      * Converted from the official `jeveration.pt` by `tools/jev_convert.py`: the rank-256 LoRA of the backbone in the
      * llama.cpp adapter format, in Q8_0 (F16 doubles the backbone's time on a phone CPU).
      */
-    val jevLora = releaseAsset(
+    val jevLora = convertedWeights(
         ArtifactKind.LORA, "jev-lora.gguf", 518_089_568L,
         "14e0b9d449a64a4c7ad47d57d9737a69d37db53b8a17513690d8e302c24123ca",
     )
@@ -109,13 +109,13 @@ internal object ModelCatalog {
      * Converted from `jeveration.pt`, `decoder512.pt`, the TA-TiTok codebook and the CLIP ViT-L/14-336 text tower:
      * decision tokens, image head, codebook, 24-layer ViT decoder and the decoder's text encoder.
      */
-    val jevHeads = releaseAsset(
+    val jevHeads = convertedWeights(
         ArtifactKind.CHECKPOINT, "jev-heads.gguf", 1_025_666_592L,
         "15fa80e348cf87127b1b28b30b0db907ed6d2bedac17440ce1a8eee735f255f0",
     )
 
     /** The source-image branch of `source_decoder512.pt` (the rest of that file is `decoder512.pt`). */
-    val jevSourceBranch = releaseAsset(
+    val jevSourceBranch = convertedWeights(
         ArtifactKind.DECODER_SOURCE, "jev-source.gguf", 18_361_888L,
         "cc44e772b169dc51ea3b93676009e7e40f258269ebb02749578b26dfc706db9c",
     )

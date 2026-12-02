@@ -26,7 +26,8 @@ const jevAddOnBytes = jevVisionBytes + jevSourceBytes;
 /// O pacote com edição (4,67 GB).
 const jevEditBytes = jevBaseBytes + jevAddOnBytes;
 
-const _repo = 'felipe-dpmedeiros/edge-jevification';
+const _repo = 'felipedpm/Jeveration-GGUF';
+const _weightsRevision = '218ebd49ec606eea9f1940dfe1386c75f2967ef3';
 
 Map<String, Object?> _component(
   String kind,
@@ -207,7 +208,7 @@ Map<Object?, Object?> catalogFixture({
             'Adaptador LoRA',
             _repo,
             'jev-lora.gguf',
-            'weights-v1',
+            _weightsRevision,
             jevLoraBytes,
             ready: baseReady,
           ),
@@ -216,7 +217,7 @@ Map<Object?, Object?> catalogFixture({
             'Cabeça e decodificador',
             _repo,
             'jev-heads.gguf',
-            'weights-v1',
+            _weightsRevision,
             jevHeadsBytes,
             ready: baseReady,
           ),
@@ -235,7 +236,7 @@ Map<Object?, Object?> catalogFixture({
             'Ramo da foto (edição)',
             _repo,
             'jev-source.gguf',
-            'weights-v1',
+            _weightsRevision,
             jevSourceBytes,
             ready: addOnReady,
             role: 'addOn:vision',
