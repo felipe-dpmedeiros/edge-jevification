@@ -36,6 +36,14 @@ image at once, so there are no diffusion steps, just **one forward pass**. On a 
 - Nothing else. The engine runs on the CPU (the fast cores, ARMv8.2 with dotprod and fp16); no GPU or NPU is
   needed.
 
+## Download
+
+Get the APK from the [Releases](https://github.com/felipe-dpmedeiros/edge-jevification/releases/latest) page and
+install it (Android asks you to allow installs from your browser or file manager). The app downloads the models
+the first time you use it. Every release is built and signed by this repository's
+[Release workflow](.github/workflows/release.yml); [SECURITY.md](SECURITY.md) shows how to verify an APK and how
+to report a vulnerability.
+
 ## How it works
 
 ```
@@ -62,7 +70,8 @@ flutter build apk --release --target-platform android-arm64
 You need Flutter 3.32 or newer, the Android SDK with NDK 27.0.12077973 and CMake 3.22.1, and JDK 17 for
 Gradle. Gradle builds the engine (`liblumenjev.so`) from source; the first build also compiles llama.cpp and
 takes a few minutes. [docs/BUILDING.md](docs/BUILDING.md) covers the emulator, the command-line tools, the
-tests and how to convert the weights yourself.
+tests and how to convert the weights yourself; [docs/RELEASING.md](docs/RELEASING.md) covers signing and
+publishing a release.
 
 ## Repository
 
@@ -108,4 +117,6 @@ sem passos de difusão, cerca de 15 s por imagem na CPU de um celular com quatro
 **Criar** transforma uma descrição em inglês numa imagem de 512 × 512; a aba **Editar** aplica a uma foto uma das
 seis tarefas do modelo (anime, Ghibli, aquarela, colorir, desenho para imagem e profundidade para imagem). Durante
 a geração a tela mostra o modelo trabalhando, camada por camada. Tudo fica no aparelho; a internet só baixa os
-modelos (4,3 GB, mais 385 MB para editar). Para compilar, veja [docs/BUILDING.md](docs/BUILDING.md).
+modelos (4,3 GB, mais 385 MB para editar). Para instalar, baixe o APK da página de
+[Releases](https://github.com/felipe-dpmedeiros/edge-jevification/releases/latest); para compilar, veja
+[docs/BUILDING.md](docs/BUILDING.md).

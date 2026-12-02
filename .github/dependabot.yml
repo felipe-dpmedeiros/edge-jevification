@@ -1,0 +1,11 @@
+# Keeps the pinned GitHub Actions current (they are pinned by commit SHA in .github/workflows). Security updates
+# for the Gradle and pub dependencies come from Dependabot security updates, enabled in the repository settings.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
