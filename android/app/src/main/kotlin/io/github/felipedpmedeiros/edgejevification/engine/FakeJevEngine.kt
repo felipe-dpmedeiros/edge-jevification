@@ -11,8 +11,9 @@ import java.io.FileOutputStream
  * [JevSynth] data, so the run screen, the events and the replay can be exercised end to end.
  *
  * Timeline, as measured for the real engine on the test phone (4x Cortex-A78): text ~0.2 s, 32 backbone layers
- * ~190 ms apart, head ~0.6 s, a frame every second decoder layer (12 of 24) ~330 ms apart. A debug file `files/jev-fake-pace`
- * holding a number stretches it (2 = twice as slow), for screenshots.
+ * ~190 ms apart, head ~0.6 s, a frame every second decoder layer (12 of 24) ~330 ms apart. With `rounds` above 1
+ * ("Refinado") each extra pass is ~5 s of backbone without layer mosaics and the head choosing again. A debug file
+ * `files/jev-fake-pace` holding a number stretches it (2 = twice as slow), for screenshots.
  */
 internal class FakeJevEngine(private val filesDir: File) {
     @Volatile private var cancelled = false
@@ -30,6 +31,7 @@ internal class FakeJevEngine(private val filesDir: File) {
         cancelled = false
         val out = params["out_path"]?.takeIf { it.isNotBlank() } ?: return "out_path ausente"
         val seed = params["seed"]?.toLongOrNull() ?: 0L
+        val rounds = (params["rounds"]?.toIntOrNull() ?: 1).coerceIn(1, 3)
         val factor = pace
         val started = SystemClock.elapsedRealtime()
         fun seconds() = (SystemClock.elapsedRealtime() - started) / 1000f
@@ -70,9 +72,22 @@ internal class FakeJevEngine(private val filesDir: File) {
 
         listener.onStage("head", "begin", seconds())
         if (!wait(600)) return "cancelado"
-        val (codes, confidence) = synth.codes()
-        listener.onCodes(JevSynth.COLUMNS, JevSynth.ROWS, codes, confidence)
+        var choice = synth.codes()
+        listener.onCodes(JevSynth.COLUMNS, JevSynth.ROWS, choice.first, choice.second)
         listener.onStage("head", "end", seconds())
+
+        // "Refinado": like the engine, the next passes run the backbone again without the per-layer mosaics and the
+        // head decides again the codes it was least sure of.
+        for (round in 2..rounds) {
+            listener.onStage("backbone", "begin", seconds())
+            if (!wait(5000)) return "cancelado"
+            listener.onStage("backbone", "end", seconds())
+            listener.onStage("head", "begin", seconds())
+            if (!wait(450)) return "cancelado"
+            choice = synth.revised(choice)
+            listener.onCodes(JevSynth.COLUMNS, JevSynth.ROWS, choice.first, choice.second)
+            listener.onStage("head", "end", seconds())
+        }
 
         listener.onStage("decode", "begin", seconds())
         val sharp = synth.picture(JevSynth.FRAME_SIZE)

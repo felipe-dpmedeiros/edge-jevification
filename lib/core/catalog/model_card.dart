@@ -116,7 +116,7 @@ class Recipe {
   final int steps;
   final int maxSteps;
 
-  /// Passos fixos: a pessoa não escolhe (o Jeveration faz uma passada só).
+  /// Passos fixos: a pessoa não escolhe (no Jeveration cada modo tem as suas passadas).
   final bool locked;
   final CatalogStatus status;
 
@@ -332,9 +332,15 @@ class ModelCard {
   /// A família do motor, como o catálogo nativo a nomeia: `jeveration`.
   final String family;
 
-  /// Jeveration: uma passada só, 512 × 512, prompts em inglês. Sem passos, CFG, prévia,
-  /// proporção nem tamanho para escolher.
-  bool get isOnePass => family == 'jeveration';
+  /// Jeveration: sem passos de difusão, 512 × 512, prompts em inglês. Os modos dele são
+  /// passadas (uma, ou duas no "Refinado"); não há passos, CFG, prévia, proporção nem tamanho
+  /// para escolher.
+  bool get isJeveration => family == 'jeveration';
+
+  /// Como dizer os [steps] de um modo deste cartão: passadas no Jeveration, passos nos de difusão.
+  String stepsLabel(int steps) => isJeveration
+      ? (steps == 1 ? '1 passada' : '$steps passadas')
+      : (steps == 1 ? '1 passo' : '$steps passos');
   final LicenseInfo license;
   final Set<Capability> capabilities;
   final List<int> sizes;

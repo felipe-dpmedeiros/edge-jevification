@@ -61,7 +61,7 @@ Future<void> showResultDetails(
         ),
         if (result.seed != null) fact('Semente', '${result.seed}'),
         fact('Tamanho', '${result.width} × ${result.height} px'),
-        if (result.steps != null) fact('Passos', '${result.steps}'),
+        if (result.steps != null) fact('Passadas', '${result.steps}'),
         fact('Tempo total', formatDuration(result.elapsedMs)),
         if (timings != null) fact('Por etapa', timings),
         fact('Onde rodou', result.backend),

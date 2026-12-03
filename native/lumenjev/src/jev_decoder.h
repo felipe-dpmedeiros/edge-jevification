@@ -4,6 +4,7 @@
 #pragma once
 
 #include "jev_common.h"
+#include "jev_kernels.h"
 
 #include <atomic>
 #include <functional>
@@ -21,6 +22,7 @@ struct DecoderSource {
 
 class JevDecoder {
 public:
+    ~JevDecoder();
     bool init(Backend & be, const Model & m);
     // ramo da imagem de origem (jev-source.gguf: src.in.*, src.task, src.gates.*); sem ele só há texto -> imagem
     bool init_source(const Model & src);
@@ -39,6 +41,7 @@ private:
     int gate_every_ = 4;
     std::vector<float> conv_w_, conv_b_;
     int layers_ = DEC_LAYERS;
+    AttnScratch * attn_ = nullptr;   // memória de trabalho da atenção (jev_kernels.h)
 };
 
 }  // namespace jev

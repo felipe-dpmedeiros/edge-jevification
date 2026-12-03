@@ -59,7 +59,7 @@ internal data class Recipe(
     val kind: RecipeKind,
     val steps: Int,
     val maxSteps: Int,
-    /** Passos fixos: a pessoa não escolhe (o Jeveration faz uma passada só). */
+    /** Passos fixos: a pessoa não escolhe (no Jeveration cada modo tem as suas passadas: uma, ou duas no "Refinado"). */
     val locked: Boolean,
     val packGroup: String,
     val status: CatalogStatus,
@@ -141,6 +141,10 @@ internal object AddOns {
 internal object ImageCards {
     const val JEVERATION = "jeveration"
 
+    /** O modo de uma passada (o do paper) e o de duas, que revê os códigos de menor confiança. */
+    const val INSTANT = "instant"
+    const val REFINED = "refined"
+
     private val defaultEncoder = EncoderVariant(Encoders.DEFAULT, "Padrão", "O encoder oficial do modelo.")
 
     /**
@@ -157,21 +161,30 @@ internal object ImageCards {
     )
 
     /**
-     * Jeveration: uma passada só, sem passos. É o único cartão deste app.
+     * Jeveration: sem passos de difusão. No modo "Instantâneo" uma passada decide os 128 códigos (é o paper); no
+     * "Refinado" uma segunda passada revê a metade de que a cabeça tinha menos certeza. Os `steps` da receita são as
+     * passadas, e os dois modos usam os mesmos arquivos. É o único cartão deste app.
      */
     val jeveration = ModelCard(
         id = JEVERATION,
-        name = "Jeveration (instantâneo)",
+        name = "Jeveration",
         role = CardRole.FAST,
-        summary = "Imagem de 512 px em ~15 s, prompts em inglês. Uma passada só, sem passos de difusão: dá para ver o modelo pensando, escolhendo e pintando.",
+        summary = "Imagem de 512 px em ~11 s, prompts em inglês. Sem passos de difusão: dá para ver o modelo pensando, escolhendo e pintando. O modo Refinado revê a escolha numa segunda passada.",
         family = ModelFamily.JEVERATION,
         recipes = listOf(
             Recipe(
-                id = "instant", label = "Instantâneo",
+                id = INSTANT, label = "Instantâneo",
                 summary = "Uma passada: 32 camadas pensam, uma cabeça escolhe 128 códigos, 24 camadas pintam. Sem passos, CFG ou prompt negativo.",
                 kind = RecipeKind.DISTILLED, steps = 1, maxSteps = 1, locked = true,
                 packGroup = "base", status = CatalogStatus.AVAILABLE,
-                referenceSeconds = mapOf(512 to 12),
+                referenceSeconds = mapOf(512 to 11),
+            ),
+            Recipe(
+                id = REFINED, label = "Refinado",
+                summary = "Duas passadas: o modelo revê a metade dos códigos de que tinha menos certeza e decide de novo. Acerta mais a estrutura (mãos, bichos, objetos).",
+                kind = RecipeKind.QUALITY, steps = 2, maxSteps = 2, locked = true,
+                packGroup = "base", status = CatalogStatus.AVAILABLE,
+                referenceSeconds = mapOf(512 to 17),
             ),
         ),
         encoders = listOf(defaultEncoder),
@@ -210,6 +223,16 @@ internal object ImageCards {
 
     /** Todas as combinações de um cartão. */
     fun variantsOf(cardId: String): List<CardVariant> = variants().filter { it.card.id == cardId }
+
+    /**
+     * Passadas de refinamento de um pedido, depois da primeira: os `steps` da receita menos um (o "Refinado" tem 2), ou
+     * [refine] quando quem chama manda explícito. Nunca mais do que as receitas do pacote oferecem, para um número
+     * solto (passos de outro modelo, um ajuste antigo) não virar passadas a mais.
+     */
+    fun refinePassesFor(packId: String, steps: Int?, refine: Int? = null): Int {
+        val most = variants().filter { it.pack.id == packId }.maxOfOrNull { it.recipe.maxSteps } ?: 1
+        return (refine ?: ((steps ?: 1) - 1)).coerceIn(0, maxOf(0, most - 1))
+    }
 
     /**
      * O pacote que o motor recebe para uma escolha, ou nulo se a combinação não existe (um

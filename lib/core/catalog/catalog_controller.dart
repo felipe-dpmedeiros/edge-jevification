@@ -60,6 +60,11 @@ class CatalogController extends ChangeNotifier {
       .where((card) => card.status != CatalogStatus.experimental)
       .toList(growable: false);
 
+  /// Há o que escolher entre modelos. Com um cartão só (o Jeveration) a aba Modelos listaria uma
+  /// linha: o shell a esconde, e os atalhos para ela abrem a página do modelo, onde ficam baixar,
+  /// cancelar e remover. Com o segundo cartão no catálogo a aba volta sozinha.
+  bool get hasModelChoice => visibleCards.length > 1;
+
   /// Instalados primeiro, na ordem de uso recente; depois os que faltam baixar, na ordem do
   /// catálogo (recomendados antes de "Mais modelos").
   List<ModelCard> get installedCards {
@@ -446,6 +451,27 @@ class CatalogController extends ChangeNotifier {
     );
   }
 
+  /// O modo que fez uma imagem, quando dá para saber. O pacote diz o cartão; quando mais de um
+  /// modo roda com os mesmos arquivos (o "Instantâneo" e o "Refinado" do Jeveration), o modo é o
+  /// que tem as passadas da imagem, e não o que está escolhido agora.
+  Recipe? recipeOf(NativeImageResult result) {
+    final card = snapshot.findPack(result.modelId)?.$1;
+    if (card == null) return null;
+    final recipes = [
+      for (final recipe in card.recipes)
+        if (card.variants.any(
+          (variant) =>
+              variant.packId == result.modelId && variant.recipeId == recipe.id,
+        ))
+          recipe,
+    ];
+    if (recipes.length == 1) return recipes.single;
+    final byPasses = recipes
+        .where((recipe) => recipe.locked && recipe.steps == result.steps)
+        .toList();
+    return byPasses.length == 1 ? byPasses.single : null;
+  }
+
   /// Grava o tempo de uma geração concluída sob a escolha que a produziu.
   void recordGeneration(NativeImageResult result, {bool photo = false}) {
     final selection =
@@ -455,7 +481,8 @@ class CatalogController extends ChangeNotifier {
     if (selection == null) return;
     perf.record(
       cardId: selection.cardId,
-      recipeId: selection.recipeId,
+      // O modo é o da imagem: a pessoa pode ter trocado de modo enquanto ela era gerada.
+      recipeId: recipeOf(result)?.id ?? selection.recipeId,
       width: result.width,
       height: result.height,
       steps: result.steps ?? stepsFor(selection),

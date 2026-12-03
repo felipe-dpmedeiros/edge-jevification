@@ -182,8 +182,8 @@ class JevEditScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: LumenSpace.x2),
                     Text(
-                      'A primeira edição de uma foto leva ~40 s num celular com 4 núcleos rápidos; '
-                      'outra versão da mesma foto e tarefa, ~16 s. A passada aparece ao vivo em Criar.',
+                      'A primeira edição de uma foto leva ~30 s num celular com 4 núcleos rápidos; '
+                      'outra versão da mesma foto e tarefa, ~12 s. A passada aparece ao vivo em Criar.',
                       style: text.bodySmall,
                     ),
                   ],

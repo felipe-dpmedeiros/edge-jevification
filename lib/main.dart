@@ -17,6 +17,7 @@ import 'features/create/create_draft.dart';
 import 'features/create/create_screen.dart';
 import 'features/edit/jev_edit_screen.dart';
 import 'features/gallery/gallery_screen.dart';
+import 'features/models/model_details_page.dart';
 import 'features/models/models_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'theme/app_theme.dart';
@@ -250,20 +251,47 @@ class _StudioShellState extends State<StudioShell> {
 
   void _openSettings() => Navigator.of(context).push(SettingsScreen.route());
 
+  /// "Ver modelos" e os atalhos parecidos de Criar. Com um modelo só não há aba Modelos: eles
+  /// abrem a página do modelo, onde ficam baixar, cancelar e remover.
+  void _openModels() {
+    if (_catalog.hasModelChoice) {
+      setState(() => _index = 3);
+      return;
+    }
+    final card = _catalog.selectedCard ?? _catalog.snapshot.cards.firstOrNull;
+    if (card == null) return;
+    Navigator.of(context).push(
+      ModelDetailsPage.route(
+        cardId: card.id,
+        onUse: () => setState(() => _index = 0),
+      ),
+    );
+  }
+
   void _onGenerated(GeneratedImage image) {
     _catalog.recordGeneration(image.result, photo: image.photoMode != null);
     _loadGallery();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _catalog,
+    builder: (context, _) => _scaffold(),
+  );
+
+  Widget _scaffold() {
+    // A aba Modelos só existe quando há o que escolher: com um modelo só (o Jeveration) ela
+    // listaria uma linha. Com o segundo no catálogo ela volta sozinha.
+    final modelsTab = _catalog.hasModelChoice;
+    // A aba da vez pode ter saído (o catálogo voltou a ter um modelo só): volta para Criar.
+    final index = _index < (modelsTab ? 4 : 3) ? _index : 0;
     final pages = [
       CreateScreen(
-        active: _index == 0,
+        active: index == 0,
         draft: _draft,
         onOpenSettings: _openSettings,
         onOpenEditor: _openEditor,
-        onOpenModels: () => setState(() => _index = 3),
+        onOpenModels: _openModels,
         onGenerated: _onGenerated,
         generateSignal: _generateSignal,
       ),
@@ -281,38 +309,40 @@ class _StudioShellState extends State<StudioShell> {
         onRefresh: _loadGallery,
         onCreate: () => setState(() => _index = 0),
       ),
-      ModelsScreen(
-        active: _index == 3,
-        onUseImage: () => setState(() => _index = 0),
-        onOpenSettings: _openSettings,
-      ),
+      if (modelsTab)
+        ModelsScreen(
+          active: index == 3,
+          onUseImage: () => setState(() => _index = 0),
+          onOpenSettings: _openSettings,
+        ),
     ];
     return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
+      body: IndexedStack(index: index, children: pages),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
+        selectedIndex: index,
         onDestinationSelected: (value) => setState(() => _index = value),
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.auto_awesome_outlined),
             selectedIcon: Icon(Icons.auto_awesome_rounded),
             label: 'Criar',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.auto_fix_high_outlined),
             selectedIcon: Icon(Icons.auto_fix_high_rounded),
             label: 'Editar',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.photo_library_outlined),
             selectedIcon: Icon(Icons.photo_library_rounded),
             label: 'Galeria',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.memory_outlined),
-            selectedIcon: Icon(Icons.memory_rounded),
-            label: 'Modelos',
-          ),
+          if (modelsTab)
+            const NavigationDestination(
+              icon: Icon(Icons.memory_outlined),
+              selectedIcon: Icon(Icons.memory_rounded),
+              label: 'Modelos',
+            ),
         ],
       ),
     );

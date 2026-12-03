@@ -275,7 +275,9 @@ class GenerationController extends ChangeNotifier {
     _beginRun(trimmed.isEmpty ? 'Editando a foto' : trimmed);
     notifyListeners();
     try {
-      unawaited(AiHost.requestNotificationPermission());
+      // A permissão de notificação não é pedida aqui. O diálogo do sistema tira o app da frente, o
+      // Android recolhe os núcleos rápidos do motor e a imagem leva minutos em vez de segundos.
+      // Quem pede é o download do modelo (CatalogController.install), que não disputa CPU.
       final result = await AiHost.generateImage(
         prompt: trimmed,
         source: source,
@@ -348,6 +350,9 @@ class GenerationController extends ChangeNotifier {
       height: settings.height,
       // A tela de run escolhe o palco pela família; o evento de início do host confirma.
       family: engineStatus?.family ?? '',
+      // As passadas do modo escolhido ("Refinado" tem duas): a trilha reserva uma marca para os
+      // códigos de cada uma desde o começo.
+      passes: settings.steps,
     );
     final baseline = _memoryBaselineMb;
     if (baseline != null) session.noteMemory(baseline);
@@ -479,7 +484,7 @@ class GenerationController extends ChangeNotifier {
     return switch (error.code) {
       'PROMPT_BLOCKED' =>
         error.message ?? 'O prompt foi bloqueado pelo Safety local.',
-      'MODEL_NOT_INSTALLED' => 'Baixe o modelo em Modelos antes de gerar.',
+      'MODEL_NOT_INSTALLED' => 'Baixe o modelo antes de gerar.',
       'GENERATION_CANCELLED' => 'Geração cancelada.',
       'WORKER_DIED' => 'O processo de IA foi encerrado pelo sistema.',
       _ => 'Falha ao gerar (${error.code}).',

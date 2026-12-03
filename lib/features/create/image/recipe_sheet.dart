@@ -14,8 +14,8 @@ Future<void> showRecipeSheet(BuildContext context, {required bool hasPhoto}) =>
       builder: (_) => RecipeSheet(hasPhoto: hasPhoto),
     );
 
-/// Modo de geração do modelo escolhido: as receitas com o tempo de cada uma. O Jeveration tem uma
-/// só, de uma passada, e nada para ajustar nela.
+/// Modo de geração do modelo escolhido: as receitas com o tempo de cada uma. O Jeveration tem
+/// duas, "Instantâneo" (uma passada) e "Refinado" (duas), e nada para ajustar nelas.
 class RecipeSheet extends StatelessWidget {
   const RecipeSheet({super.key, required this.hasPhoto});
 
@@ -42,6 +42,7 @@ class RecipeSheet extends StatelessWidget {
           _RecipeRow(
             recipe: option,
             selected: option.id == recipe.id,
+            stepsLabel: card.stepsLabel(option.steps),
             estimate: catalog.estimate(
               photo: hasPhoto,
               selection: selection.copyWith(
@@ -55,7 +56,7 @@ class RecipeSheet extends StatelessWidget {
         ],
         const SizedBox(height: LumenSpace.x3),
         const NoticeBox(
-          'Uma passada só: sem passos, CFG nem prompt negativo. Prompts em inglês · 512×512.',
+          'Sem passos de difusão, CFG nem prompt negativo. Prompts em inglês · 512×512.',
         ),
       ],
     );
@@ -66,12 +67,16 @@ class _RecipeRow extends StatelessWidget {
   const _RecipeRow({
     required this.recipe,
     required this.selected,
+    required this.stepsLabel,
     required this.estimate,
     required this.onTap,
   });
 
   final Recipe recipe;
   final bool selected;
+
+  /// "1 passada", "2 passadas": como o cartão conta os passos deste modo.
+  final String stepsLabel;
   final PerfEstimate? estimate;
   final VoidCallback onTap;
 
@@ -136,12 +141,7 @@ class _RecipeRow extends StatelessWidget {
                         fontFeatures: tabularFigures,
                       ),
                     ),
-                    Text(
-                      recipe.steps == 1
-                          ? '1 passada'
-                          : '${recipe.steps} passos',
-                      style: text.bodySmall,
-                    ),
+                    Text(stepsLabel, style: text.bodySmall),
                   ],
                 ),
               ],

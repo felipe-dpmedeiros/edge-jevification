@@ -281,13 +281,22 @@ class LumenJevWorkerService : Service() {
                 request.getString(KEY_SOURCE_GGUF_PATH)?.let { generationKv["source_gguf"] = it }
             }
 
-            // Begin and end of each stage, in the engine's own seconds.
+            // Each stage's time, in the engine's own seconds. "Refinado" runs the backbone and the head twice, so a
+            // stage adds up every time it runs.
             val stageBegin = HashMap<String, Float>()
-            val stageEnd = HashMap<String, Float>()
+            val stageSeconds = HashMap<String, Float>()
+            var backbonePasses = 0
             var lastConvertPercent = -1
             val listener = object : JevListener {
                 override fun onStage(stage: String, state: String, seconds: Float) {
-                    if (state == "begin") stageBegin[stage] = seconds else stageEnd[stage] = seconds
+                    if (state == "begin") {
+                        stageBegin[stage] = seconds
+                        if (stage == "backbone") backbonePasses += 1
+                    } else {
+                        stageBegin.remove(stage)?.let { begin ->
+                            stageSeconds[stage] = (stageSeconds[stage] ?: 0f) + (seconds - begin).coerceAtLeast(0f)
+                        }
+                    }
                     runCatching { callback.onEvent(RunEvents.jevStage(stage, state, seconds)) }
                     if (state != "begin") return
                     val next = when (stage) {
@@ -300,7 +309,14 @@ class LumenJevWorkerService : Service() {
                         phase = next
                         runCatching { callback.onPhase(next) }
                     }
-                    if (foregroundActive) updateNotification(stageLabel(stage), indeterminate = stage == "text" || stage == "head")
+                    // The second pass sends no layers: its notification has no bar to fill.
+                    val revising = backbonePasses > 1 && (stage == "backbone" || stage == "head")
+                    if (foregroundActive) {
+                        updateNotification(
+                            if (revising) "Revendo os códigos…" else stageLabel(stage),
+                            indeterminate = revising || stage == "text" || stage == "head",
+                        )
+                    }
                 }
 
                 override fun onLayer(stage: String, layer: Int, layers: Int, seconds: Float, w: Int, h: Int, rgb: FloatArray, activity: FloatArray) {
@@ -361,11 +377,7 @@ class LumenJevWorkerService : Service() {
             BitmapFactory.decodeFile(destination.absolutePath, bounds)
             val width = bounds.outWidth.takeIf { it > 0 } ?: JevSynth.IMAGE_SIZE
             val height = bounds.outHeight.takeIf { it > 0 } ?: JevSynth.IMAGE_SIZE
-            fun span(stage: String): Long {
-                val begin = stageBegin[stage] ?: return -1L
-                val end = stageEnd[stage] ?: return -1L
-                return ((end - begin) * 1000f).toLong().coerceAtLeast(0L)
-            }
+            fun span(stage: String): Long = stageSeconds[stage]?.let { (it * 1000f).toLong().coerceAtLeast(0L) } ?: -1L
             val textMs = span("text")
             val thinkMs = listOf(span("backbone"), span("head")).filter { it >= 0 }.takeIf { it.isNotEmpty() }?.sum() ?: -1L
             val decodeMs = span("decode")
@@ -520,7 +532,11 @@ class LumenJevWorkerService : Service() {
             else -> "prioridade normal"
         }
         val total = Runtime.getRuntime().availableProcessors()
-        val restricted = parseCpuList(cpuset).size in 1 until total
+        val allowed = parseCpuList(cpuset)
+        val perf = ProcessingStack.topology().filter(CpuCore::performance).map(CpuCore::index)
+        // As threads ficam presas nos núcleos rápidos, então numa run normal a lista liberada já é só a deles. O aviso só vale
+        // quando falta algum núcleo rápido: aí foi o Android que recolheu (app fora da frente, tela bloqueada).
+        val restricted = allowed.isNotEmpty() && if (perf.size >= 2) perf.any { it !in allowed } else allowed.size < total
         val note = if (restricted) " · Android liberou só as cpus $cpuset (app fora da frente ou tela bloqueada)" else ""
         val kind = if (plan.fastOnly) "núcleos rápidos" else "núcleos"
         return "$cores $kind · ${plan.threads} threads · $priority$note"

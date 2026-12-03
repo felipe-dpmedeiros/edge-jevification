@@ -55,7 +55,7 @@ class _DeviceSectionState extends State<DeviceSection> {
           title: 'Memória',
           subtitle: memory == null || memory.memoryTotalMb <= 0
               ? '${profile.memoryGb.toStringAsFixed(1).replaceAll('.', ',')} GB'
-              : '${gb(memory.memoryTotalMb)} GB · ${gb(memory.memoryAvailableMb)} GB livres agora · o Jeveration usa ~5 GB',
+              : '${gb(memory.memoryTotalMb)} GB · ${gb(memory.memoryAvailableMb)} GB livres agora · o Jeveration usa ~4 GB',
         ),
         if (profile.soc != null)
           AppListTile(

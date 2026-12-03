@@ -6,8 +6,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 namespace jev {
 
@@ -158,15 +160,25 @@ bool JevPipeline::load(const JevPaths & p, const JevOptions & o, std::string & e
     Impl & d = *d_;
     d.opt = o;
     if (!d.be.init(o.n_threads)) { err = "sem backend de CPU"; return false; }
-    if (!d.heads.load(p.heads_gguf, err)) return false;
-    d.clip.init(d.be, d.heads);
-    if (!d.head.init(d.be, d.heads)) { err = "falha ao iniciar a cabeça"; return false; }
-    if (!d.dec.init(d.be, d.heads)) { err = "falha ao iniciar o decodificador"; return false; }
-
+    // As cabeças (1 GB: CLIP, cabeça e decodificador) carregam numa thread enquanto o backbone e o LoRA carregam nesta.
     llama_backend_init();
+    std::string heads_err;
+    bool heads_ok = false;
+    std::thread heads_thread([&] { heads_ok = d.heads.load(p.heads_gguf, heads_err); });
+    struct Joiner { std::thread & t; ~Joiner() { if (t.joinable()) t.join(); } } joiner{ heads_thread };
     llama_model_params mp = llama_model_default_params();
     mp.n_gpu_layers = 0;
+    // O motor só lê os estados finais; sem isto o llama.cpp carrega a cabeça do vocabulário, que é uma segunda cópia
+    // (reempacotada) da tabela de tokens: 497 MiB lidos e nunca usados. A chave é do patch 0001.
+    llama_model_kv_override no_head[2] = {};
+    std::snprintf(no_head[0].key, sizeof(no_head[0].key), "lumenjev.no_lm_head");
+    no_head[0].tag = LLAMA_KV_OVERRIDE_TYPE_BOOL;
+    no_head[0].val_bool = true;
+    mp.kv_overrides = no_head;
     mp.load_mode = LLAMA_LOAD_MODE_NONE;   // sem mmap: no celular de teste o mmap dobrava a RAM
+    // Só a tabela de tokens fica mapeada no arquivo (o patch 0001 a marca para leitura sob demanda): o motor usa umas
+    // duzentas linhas dela, então os 497 MiB não são lidos na carga nem ocupam RAM.
+    mp.lazy_mode = LLAMA_LAZY_MODE_ON;
     d.model = llama_model_load_from_file(p.backbone_gguf.c_str(), mp);
     if (!d.model) { err = "falha ao carregar o backbone " + p.backbone_gguf; return false; }
     llama_context_params cp = llama_context_default_params();
@@ -186,6 +198,11 @@ bool JevPipeline::load(const JevPaths & p, const JevOptions & o, std::string & e
         float scale = 1.0f;
         llama_set_adapters_lora(d.ctx, &d.lora, 1, &scale);
     }
+    heads_thread.join();
+    if (!heads_ok) { err = heads_err; return false; }
+    d.clip.init(d.be, d.heads);
+    if (!d.head.init(d.be, d.heads)) { err = "falha ao iniciar a cabeça"; return false; }
+    if (!d.dec.init(d.be, d.heads)) { err = "falha ao iniciar o decodificador"; return false; }
     if (!p.source_gguf.empty()) {
         if (!d.src_model.load(p.source_gguf, err)) return false;
         d.dec.init_source(d.src_model);

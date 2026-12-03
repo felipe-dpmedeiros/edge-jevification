@@ -22,8 +22,29 @@ static void read_f32(const ggml_tensor * t, std::vector<float> & out) {
     }
 }
 
+// Os kernels próprios quando existem para esta CPU (jev_kernels.h); senão, os blocos do ggml.
+static ggml_tensor * norm(ggml_context * ctx, ggml_tensor * x, ggml_tensor * w, ggml_tensor * b) {
+    if (ggml_tensor * y = layer_norm_fused(ctx, x, w, b, 1e-5f)) return y;
+    return layer_norm(ctx, x, w, b, 1e-5f);
+}
+
+static ggml_tensor * gelu_bias(ggml_context * ctx, ggml_tensor * x, ggml_tensor * b) {                     // nn.GELU() exato de x + b
+    if (ggml_tensor * y = gelu_erf_bias(ctx, x, b)) return y;
+    return ggml_gelu_erf(ctx, ggml_add(ctx, x, b));
+}
+
+static ggml_tensor * residual(ggml_context * ctx, ggml_tensor * x, ggml_tensor * b, ggml_tensor * res) {  // res + x + b
+    if (ggml_tensor * y = add_bias_residual(ctx, x, b, res)) return y;
+    return ggml_add(ctx, res, ggml_add(ctx, x, b));
+}
+
+JevDecoder::~JevDecoder() {
+    if (attn_) attn_scratch_free(attn_);
+}
+
 bool JevDecoder::init(Backend & be, const Model & m) {
     be_ = &be;
+    if (!attn_) attn_ = attn_scratch_new();
     m_ = &m;
     layers_ = (int) m.kv_int("jev.dec.layers", DEC_LAYERS);
     read_f32(m.get("dec.conv_out.weight"), conv_w_);   // [3 saída][3 entrada][3][3]
@@ -140,21 +161,25 @@ bool JevDecoder::decode(const std::vector<int> & codes, const std::vector<float>
             const std::string p = "dec.blocks." + std::to_string(l) + ".";
             ggml_tensor * xin = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, DEC_WIDTH, L_TOKENS);
             ggml_set_input(xin);
-            ggml_tensor * h = layer_norm(ctx, xin, m.get(p + "ln_1.weight"), m.get(p + "ln_1.bias"), 1e-5f);
-            ggml_tensor * qkv = linear(ctx, m.get(p + "attn.in_proj_weight"), m.get(p + "attn.in_proj_bias"), h);   // [3072, L]
-            auto part = [&](int i) {
-                ggml_tensor * v = ggml_cont(ctx, ggml_view_2d(ctx, qkv, DEC_WIDTH, L_TOKENS, qkv->nb[1], (size_t) i * DEC_WIDTH * sizeof(float)));
-                v = ggml_reshape_3d(ctx, v, d, DEC_HEADS, L_TOKENS);
-                return ggml_cont(ctx, ggml_permute(ctx, v, 0, 2, 1, 3));                                          // [d, L, heads]
-            };
-            ggml_tensor * a = attention(ctx, part(0), part(1), part(2), nullptr, 1.0f / std::sqrt((float) d), use_fa);
-            a = linear(ctx, m.get(p + "attn.out_proj.weight"), m.get(p + "attn.out_proj.bias"), a);
-            ggml_tensor * y = ggml_add(ctx, xin, a);
-            h = layer_norm(ctx, y, m.get(p + "ln_2.weight"), m.get(p + "ln_2.bias"), 1e-5f);
-            h = linear(ctx, m.get(p + "mlp.c_fc.weight"), m.get(p + "mlp.c_fc.bias"), h);
-            h = ggml_gelu_erf(ctx, h);                                                                            // nn.GELU() exato
-            h = linear(ctx, m.get(p + "mlp.c_proj.weight"), m.get(p + "mlp.c_proj.bias"), h);
-            y = ggml_add(ctx, y, h);
+            ggml_tensor * h = norm(ctx, xin, m.get(p + "ln_1.weight"), m.get(p + "ln_1.bias"));
+            // a atenção direto da projeção qkv [3072, L] (kernel próprio) ou, sem ele, pelo ggml com as cabeças separadas
+            ggml_tensor * a = nullptr;
+            if (use_fa && fast_kernels()) {
+                a = mhsa_from_qkv(ctx, ggml_mul_mat(ctx, m.get(p + "attn.in_proj_weight"), h), m.get(p + "attn.in_proj_bias"), DEC_HEADS, attn_);
+            }
+            if (!a) {
+                ggml_tensor * qkv = linear(ctx, m.get(p + "attn.in_proj_weight"), m.get(p + "attn.in_proj_bias"), h);
+                auto part = [&](int i) {
+                    ggml_tensor * v = ggml_cont(ctx, ggml_view_2d(ctx, qkv, DEC_WIDTH, L_TOKENS, qkv->nb[1], (size_t) i * DEC_WIDTH * sizeof(float)));
+                    v = ggml_reshape_3d(ctx, v, d, DEC_HEADS, L_TOKENS);
+                    return ggml_cont(ctx, ggml_permute(ctx, v, 0, 2, 1, 3));                                      // [d, L, heads]
+                };
+                a = attention(ctx, part(0), part(1), part(2), nullptr, 1.0f / std::sqrt((float) d), use_fa);
+            }
+            ggml_tensor * y = residual(ctx, ggml_mul_mat(ctx, m.get(p + "attn.out_proj.weight"), a), m.get(p + "attn.out_proj.bias"), xin);
+            h = norm(ctx, y, m.get(p + "ln_2.weight"), m.get(p + "ln_2.bias"));
+            h = gelu_bias(ctx, ggml_mul_mat(ctx, m.get(p + "mlp.c_fc.weight"), h), m.get(p + "mlp.c_fc.bias"));
+            y = residual(ctx, ggml_mul_mat(ctx, m.get(p + "mlp.c_proj.weight"), h), m.get(p + "mlp.c_proj.bias"), y);
             ggml_tensor * cet = nullptr;
             if (gated && (l + 1) % gate_every_ == 0) {
                 // comporta k: hq = x * (1 - sigmoid(gx(x_in))) + sigmoid(gc(ce)) * proj(ce), só nos 1024 remendos

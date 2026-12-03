@@ -36,6 +36,23 @@ class JevSynthTest {
         assertTrue("mean distance ${distance / codes.size}", distance / codes.size < 0.1f)
     }
 
+    @Test fun refinementRevisitsTheLessConfidentHalfAndEndsSurer() {
+        val synth = JevSynth(seed = 9)
+        for (layer in 1..JevSynth.BACKBONE_LAYERS) synth.layer(layer)
+        val first = synth.codes()
+        val (rgb, confidence) = synth.revised(first)
+        assertEquals(cells * 3, rgb.size)
+        assertEquals(cells, confidence.size)
+        assertTrue(confidence.all { it in 0.2f..1f })
+        // Só a metade menos confiante é decidida de novo; a outra fica como estava.
+        val revisit = first.second.indices.sortedBy { first.second[it] }.take(cells / 2).toSet()
+        val changed = (0 until cells).filter { cell -> (0 until 3).any { c -> rgb[cell * 3 + c] != first.first[cell * 3 + c] } }
+        assertTrue("changed=$changed", changed.isNotEmpty() && changed.all { it in revisit })
+        assertTrue(confidence.average() > first.second.average())
+        // A primeira escolha não é alterada: a tela mostra as duas.
+        assertEquals(first.first.toList(), synth.codes().first.toList())
+    }
+
     @Test fun decoderFramesConvergeToThePicture() {
         val synth = JevSynth(seed = 3)
         val sharp = synth.picture(JevSynth.FRAME_SIZE)

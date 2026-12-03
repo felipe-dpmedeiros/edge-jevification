@@ -213,6 +213,29 @@ void main() {
     },
   );
 
+  testWidgets(
+    'gerar não pede a permissão de notificação: o diálogo tiraria o app da frente',
+    (tester) async {
+      final controller = start();
+      final methods = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            methods.add(call.method);
+            if (call.method == 'generateImage') return finished.future;
+            return null;
+          });
+      final pending = controller.generate('a glass greenhouse');
+      await tester.pump();
+      expect(methods, contains('generateImage'));
+      expect(methods, isNot(contains('requestNotificationPermission')));
+
+      finished.complete({'path': '/out.png', 'elapsedMs': 900});
+      await tester.pump();
+      await pending;
+      controller.dispose();
+    },
+  );
+
   testWidgets('o cancelamento fecha a sessão como cancelada', (tester) async {
     final controller = start();
     final pending = controller.generate('a glass greenhouse');

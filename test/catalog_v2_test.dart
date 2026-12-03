@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:edge_jevification/core/ai_host.dart';
 import 'package:edge_jevification/core/catalog/capabilities.dart';
 import 'package:edge_jevification/core/catalog/catalog_controller.dart';
 import 'package:edge_jevification/core/catalog/model_card.dart';
@@ -51,29 +52,51 @@ void main() {
 
   group('cartão e capacidades', () {
     test(
-      'o catálogo chega com um cartão de uma passada, o complemento de fotos e os apelidos',
+      'o catálogo chega com um cartão de dois modos, o complemento de fotos e os apelidos',
       () {
         final snapshot = snapshotOf(catalogFixture());
         expect(snapshot.cards.map((card) => card.id), ['jeveration']);
         final card = snapshot.card('jeveration')!;
-        expect(card.isOnePass, isTrue);
+        expect(card.isJeveration, isTrue);
         expect(card.sizes, [512]);
         expect(card.defaultResolution, 512);
         expect(card.capabilities, {Capability.textToImage});
-        // Uma passada: a receita é travada, sem passos para mexer.
-        expect(card.recipes.map((recipe) => recipe.id), ['instant']);
+        // Dois modos travados: os passos de cada um são as passadas dele, sem nada para mexer.
+        expect(card.recipes.map((recipe) => recipe.id), ['instant', 'refined']);
         final recipe = card.recipe('instant')!;
         expect(recipe.locked, isTrue);
         expect((recipe.steps, recipe.maxSteps), (1, 1));
+        final refined = card.recipe('refined')!;
+        expect(refined.label, 'Refinado');
+        expect(refined.locked, isTrue);
+        expect((refined.steps, refined.maxSteps), (2, 2));
+        expect(card.stepsLabel(recipe.steps), '1 passada');
+        expect(card.stepsLabel(refined.steps), '2 passadas');
+        // O padrão é a passada única, a do paper.
         expect(card.defaultSelection, plain);
         final vision = card.addOn('vision')!;
         expect(vision.label, 'Editar fotos');
         expect(vision.unlocks, {Capability.referenceEdit});
         expect(vision.bytes, jevAddOnBytes);
-        expect(card.variants.map((variant) => variant.packId), [
-          jevPack,
+        // Os dois modos usam os mesmos arquivos: cada pacote aparece uma vez por modo.
+        expect(
+          card.variants.map((variant) => (variant.recipeId, variant.packId)),
+          [
+            ('instant', jevPack),
+            ('refined', jevPack),
+            ('instant', jevEditPack),
+            ('refined', jevEditPack),
+          ],
+        );
+        const refinedPlain = ModelSelection(
+          cardId: 'jeveration',
+          recipeId: 'refined',
+        );
+        expect(card.variantFor(refinedPlain)!.packId, jevPack);
+        expect(
+          card.variantFor(refinedPlain.withAddOn('vision', true))!.packId,
           jevEditPack,
-        ]);
+        );
         expect(card.variantFor(withEdit)!.capabilities, {
           Capability.textToImage,
           Capability.referenceEdit,
@@ -139,7 +162,7 @@ void main() {
           Capability.img2img,
         );
         expect(base.readiness, Readiness.unavailable);
-        expect(base.reason, 'Jeveration (instantâneo) não parte de uma foto.');
+        expect(base.reason, 'Jeveration não parte de uma foto.');
         expect(base.alternative, isNull);
         final many = Capabilities.stateOf(
           snapshot,
@@ -194,6 +217,20 @@ void main() {
     );
 
     test(
+      'baixar é a hora de pedir a permissão de notificação, antes de o download começar',
+      () async {
+        final (controller, _) = await boot();
+        calls.clear();
+        await controller.install(plain);
+        final methods = calls.map((call) => call.method).toList();
+        final asked = methods.indexOf('requestNotificationPermission');
+        final started = methods.indexOf('installImageEngine');
+        expect(asked, isNot(-1));
+        expect(started, greaterThan(asked));
+      },
+    );
+
+    test(
       'a escolha da pessoa vale sem o download: o complemento que falta não some sozinho',
       () async {
         catalog = catalogFixture(installed: {jevPack});
@@ -219,8 +256,118 @@ void main() {
         expect(settings.modelId, jevPack);
         expect((settings.width, settings.height), (512, 512));
         expect(settings.steps, 1);
-        expect(controller.estimate()!.label, '~12 s · estimativa');
-        expect(controller.estimate(photo: true)!.seconds, greaterThan(12));
+        expect(
+          controller.estimate()!.label,
+          '~$jevInstantSeconds s · estimativa',
+        );
+        expect(
+          controller.estimate(photo: true)!.seconds,
+          greaterThan(jevInstantSeconds),
+        );
+      },
+    );
+
+    test(
+      'trocar para o Refinado: duas passadas, o mesmo pacote e nada para baixar',
+      () async {
+        catalog = catalogFixture(installed: {jevPack});
+        final store = SettingsStore.memory();
+        final (controller, generation) = await boot(store: store);
+        expect(generation.settings.steps, 1);
+
+        controller.selectRecipe('refined');
+        const refined = ModelSelection(
+          cardId: 'jeveration',
+          recipeId: 'refined',
+        );
+        expect(controller.selection, refined);
+        // Os arquivos são os mesmos: o pacote não muda e já está no aparelho.
+        expect(generation.settings.modelId, jevPack);
+        expect(controller.selectedVariant!.installed, isTrue);
+        expect(controller.selectedVariant!.missingBytes, 0);
+        // As passadas do modo vão para o motor como os passos do pedido.
+        expect(generation.settings.steps, 2);
+        expect(
+          controller.estimate()!.label,
+          '~$jevRefinedSeconds s · estimativa',
+        );
+        // A escolha fica gravada, e o complemento de fotos acompanha o modo.
+        expect(store.selection, refined);
+        controller.setAddOn('vision', true);
+        expect(controller.selection, refined.withAddOn('vision', true));
+        expect(generation.settings.steps, 2);
+
+        controller.selectRecipe('instant');
+        expect(controller.selection, withEdit);
+        expect(generation.settings.steps, 1);
+      },
+    );
+
+    test(
+      'quem deixou o Refinado escolhido reabre nele, com duas passadas',
+      () async {
+        catalog = catalogFixture(installed: {jevPack});
+        final store = SettingsStore.memory()
+          ..saveSelection(
+            const ModelSelection(cardId: 'jeveration', recipeId: 'refined'),
+          );
+        final (controller, generation) = await boot(store: store);
+        expect(controller.selectedRecipe!.id, 'refined');
+        expect(generation.settings.modelId, jevPack);
+        expect(generation.settings.steps, 2);
+      },
+    );
+
+    test(
+      'o modo de uma imagem vem das passadas dela, não do modo escolhido agora',
+      () async {
+        catalog = catalogFixture(installed: {jevPack});
+        final (controller, _) = await boot();
+        NativeImageResult image(int? steps, {String pack = jevPack}) =>
+            NativeImageResult(
+              path: '/imagem.png',
+              width: 512,
+              height: 512,
+              elapsedMs: steps == 2 ? 17000 : 11000,
+              backend: 'CPU',
+              modelId: pack,
+              steps: steps,
+            );
+
+        // Os dois modos usam o mesmo pacote: com o Instantâneo escolhido, uma imagem de duas
+        // passadas continua sendo do Refinado.
+        expect(controller.selectedRecipe!.id, 'instant');
+        expect(controller.recipeOf(image(2))!.label, 'Refinado');
+        expect(controller.recipeOf(image(1))!.label, 'Instantâneo');
+        expect(controller.recipeOf(image(2, pack: jevEditPack))!.id, 'refined');
+        // Sem as passadas, ou de um pacote que o catálogo não conhece, não dá para dizer.
+        expect(controller.recipeOf(image(null)), isNull);
+        expect(controller.recipeOf(image(1, pack: 'outro-pacote')), isNull);
+
+        // O tempo medido vai para o modo que fez a imagem, mesmo que a pessoa tenha trocado de
+        // modo enquanto ela era gerada.
+        controller.recordGeneration(image(2));
+        expect(controller.estimate()!.measured, isFalse);
+        controller.selectRecipe('refined');
+        final refined = controller.estimate()!;
+        expect(
+          (refined.measured, refined.samples, refined.seconds),
+          (true, 1, 17),
+        );
+      },
+    );
+
+    test(
+      'só há o que escolher entre modelos a partir do segundo cartão',
+      () async {
+        final (alone, _) = await boot();
+        expect(alone.visibleCards, hasLength(1));
+        expect(alone.hasModelChoice, isFalse);
+
+        catalog = catalogFixtureWithExtraCards(1);
+        final (pair, _) = await boot();
+        expect(pair.visibleCards, hasLength(2));
+        expect(pair.hasModelChoice, isTrue);
       },
     );
 
@@ -269,30 +416,42 @@ void main() {
   });
 
   group('tempo estimado', () {
-    test('a referência do cartão: 12 s a 512 px; a primeira edição de uma foto, 36 s', () {
-      final recipe = snapshotOf(
-        catalogFixture(),
-      ).card('jeveration')!.recipe('instant')!;
-      expect(
-        PerfStore.referenceSeconds(
-          recipe: recipe,
-          width: 512,
-          height: 512,
-          steps: 1,
-        ),
-        12,
-      );
-      expect(
-        PerfStore.referenceSeconds(
-          recipe: recipe,
-          width: 512,
-          height: 512,
-          steps: 1,
-          photo: true,
-        ),
-        36,
-      );
-    });
+    test(
+      'a referência de cada modo a 512 px; a primeira edição de uma foto leva o triplo',
+      () {
+        final card = snapshotOf(catalogFixture()).card('jeveration')!;
+        final recipe = card.recipe('instant')!;
+        expect(
+          PerfStore.referenceSeconds(
+            recipe: recipe,
+            width: 512,
+            height: 512,
+            steps: 1,
+          ),
+          jevInstantSeconds,
+        );
+        expect(
+          PerfStore.referenceSeconds(
+            recipe: recipe,
+            width: 512,
+            height: 512,
+            steps: 1,
+            photo: true,
+          ),
+          jevInstantSeconds * 3,
+        );
+        // O Refinado tem a própria referência: a segunda passada não se deduz da primeira.
+        expect(
+          PerfStore.referenceSeconds(
+            recipe: card.recipe('refined')!,
+            width: 512,
+            height: 512,
+            steps: 2,
+          ),
+          jevRefinedSeconds,
+        );
+      },
+    );
 
     test('medição deste aparelho vence a referência e usa a mediana', () {
       final card = snapshotOf(
@@ -328,6 +487,16 @@ void main() {
       expect(measured.label, '~15 s neste aparelho');
       // A edição de foto tem a própria conta: o texto para imagem não vale para ela.
       expect(estimate(photo: true)!.measured, isFalse);
+      // E cada modo, a sua: uma passada medida não diz quanto levam as duas do Refinado.
+      final refined = perf.estimate(
+        card: card,
+        recipe: card.recipe('refined')!,
+        width: 512,
+        height: 512,
+        steps: 2,
+      )!;
+      expect(refined.measured, isFalse);
+      expect(refined.seconds, jevRefinedSeconds);
     });
 
     test('rótulos curtos', () {

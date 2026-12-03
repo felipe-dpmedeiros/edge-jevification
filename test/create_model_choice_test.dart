@@ -75,10 +75,7 @@ void main() {
 
       await tester.tap(generateButton());
       await tester.pumpAndSettle();
-      expect(
-        find.text('Jeveration (instantâneo) não está neste aparelho'),
-        findsOneWidget,
-      );
+      expect(find.text('Jeveration não está neste aparelho'), findsOneWidget);
       expect(
         find.text('Nada foi gerado. Baixe o modelo para usá-lo.'),
         findsOneWidget,
@@ -109,7 +106,7 @@ void main() {
       expect(installRequest()['modelId'], jevPack);
       expect(
         find.text(
-          'Baixando Jeveration (instantâneo). A imagem sai quando o download terminar.',
+          'Baixando Jeveration. A imagem sai quando o download terminar.',
         ),
         findsOneWidget,
       );
@@ -131,10 +128,7 @@ void main() {
 
       await tester.tap(generateButton());
       await tester.pumpAndSettle();
-      expect(
-        find.text('Jeveration (instantâneo) não vai usar a foto assim'),
-        findsOneWidget,
-      );
+      expect(find.text('Jeveration não vai usar a foto assim'), findsOneWidget);
       expect(
         find.text('Falta "Editar fotos" neste aparelho (385 MB).'),
         findsOneWidget,
@@ -166,14 +160,8 @@ void main() {
 
       await tester.tap(generateButton());
       await tester.pumpAndSettle();
-      expect(
-        find.text('Jeveration (instantâneo) não vai usar a foto assim'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Jeveration (instantâneo) não parte de uma foto.'),
-        findsOneWidget,
-      );
+      expect(find.text('Jeveration não vai usar a foto assim'), findsOneWidget);
+      expect(find.text('Jeveration não parte de uma foto.'), findsOneWidget);
       expect(find.textContaining('Baixar'), findsNothing);
       expect(find.textContaining('Trocar para'), findsNothing);
       expect(methods(), isNot(contains('generateImage')));
@@ -197,7 +185,7 @@ void main() {
       addTearDown(harness.dispose);
       await harness.pump(tester, size: const Size(360, 800));
 
-      await tester.tap(find.text('Jeveration (instantâneo)'));
+      await tester.tap(find.text('Jeveration'));
       await tester.pumpAndSettle();
       expect(find.text('Nenhum modelo neste aparelho ainda.'), findsOneWidget);
       expect(find.text('NESTE APARELHO'), findsNothing);
@@ -227,10 +215,7 @@ void main() {
       expect(button, findsOneWidget);
       final rect = tester.getRect(button);
       expect(rect.bottom, lessThanOrEqualTo(800 - 300));
-      expect(
-        find.text('Pronto para gerar com Jeveration (instantâneo)'),
-        findsOneWidget,
-      );
+      expect(find.text('Pronto para gerar com Jeveration'), findsOneWidget);
     },
   );
 }

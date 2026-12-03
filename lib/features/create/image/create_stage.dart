@@ -263,7 +263,11 @@ class _FirstRun extends StatelessWidget {
                   ),
                 TextButton(
                   onPressed: onOpenModels,
-                  child: const Text('Ver modelos'),
+                  child: Text(
+                    catalog.hasModelChoice
+                        ? 'Ver modelos'
+                        : 'Detalhes do modelo',
+                  ),
                 ),
               ],
             ),

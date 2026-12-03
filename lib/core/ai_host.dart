@@ -477,7 +477,8 @@ class AiHost {
     double strength = 0.65,
     String? jevTask,
     String modelId = defaultModelId,
-    int steps = 4,
+    // No Jeveration são as passadas do modo: 1, ou 2 no "Refinado".
+    int steps = 1,
     int width = 512,
     int height = 512,
     int? seed,
@@ -669,5 +670,4 @@ extension AiHostEditing on AiHost {
       if (text != null) 'text': text,
     });
   }
-
 }

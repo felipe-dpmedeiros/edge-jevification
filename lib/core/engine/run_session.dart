@@ -54,24 +54,52 @@ enum RunStatus { running, done, failed, cancelled }
 /// decidir (a cabeça escolhe os 128 códigos) e pintar (24 camadas do decodificador).
 enum JevStageId { text, backbone, head, decode }
 
-/// Uma etapa da passada, nos segundos do próprio motor.
+/// Uma etapa da passada, nos segundos do próprio motor. No modo "Refinado" pensar e decidir
+/// acontecem duas vezes: a etapa reabre, e o tempo dela é a soma dos trechos.
 class JevStageSpan {
   JevStageSpan(this.id);
 
   final JevStageId id;
+
+  /// Quando começou pela primeira vez e quando terminou pela última.
   double? begin;
   double? end;
 
-  bool get started => begin != null;
-  bool get done => end != null;
+  /// Quantas vezes rodou, contando a que está em andamento.
+  int runs = 0;
 
-  double? get seconds {
-    final from = begin;
-    final to = end;
-    return from != null && to != null
-        ? (to - from).clamp(0, 1e6).toDouble()
-        : null;
+  double _closed = 0;
+  double? _open;
+
+  bool get started => begin != null;
+
+  /// Terminou e não voltou a rodar.
+  bool get done => end != null && _open == null;
+
+  /// A etapa começou, ou começou de novo.
+  void open(double at) {
+    if (_open != null) return;
+    begin ??= at;
+    _open = at;
+    runs += 1;
   }
+
+  /// A etapa terminou: o trecho entra na soma. Um fim sem começo (o evento de início se perdeu)
+  /// vale como um trecho de duração zero.
+  void close(double at) {
+    final from = _open;
+    if (from != null) {
+      _closed += (at - from).clamp(0, 1e6);
+      _open = null;
+    } else if (!started) {
+      begin = at;
+      runs = 1;
+    }
+    end = at;
+  }
+
+  /// A soma dos trechos; nula antes de começar e enquanto a etapa roda.
+  double? get seconds => done ? _closed : null;
 }
 
 /// Uma camada do backbone como chegou: o mosaico dos tokens e quando.
@@ -113,8 +141,11 @@ class JevLayerMoment extends JevMoment {
 }
 
 class JevCodesMoment extends JevMoment {
-  const JevCodesMoment(this.grid);
+  const JevCodesMoment(this.grid, {this.pass = 1});
   final JevGrid grid;
+
+  /// A passada que deixou os códigos assim: 1 é a primeira escolha, 2 a revisão do "Refinado".
+  final int pass;
 }
 
 class JevFrameMoment extends JevMoment {
@@ -143,9 +174,11 @@ class RunSession {
     required this.height,
     this.kind = 'generate',
     this.family = '',
+    int passes = 1,
     DateTime? startedAt,
     DateTime Function()? clock,
-  }) : startedAt = startedAt ?? (clock ?? DateTime.now)(),
+  }) : jevPasses = passes < 1 ? 1 : passes,
+       startedAt = startedAt ?? (clock ?? DateTime.now)(),
        _clock = clock ?? DateTime.now {
     stage(RunStageId.load).startMs = 0;
   }
@@ -158,7 +191,8 @@ class RunSession {
   /// `jeveration`. Vem do estado do motor quando a sessão abre e o evento de início confirma.
   String family;
 
-  /// Uma passada só, sem passos: a tela de run mostra o modelo por dentro (ver [jevLayers]).
+  /// Jeveration, sem passos de difusão: a tela de run mostra o modelo por dentro (ver
+  /// [jevLayers]).
   bool get isJev => family == 'jeveration';
 
   /// Build de depuração sem o motor nativo: o worker simula a passada.
@@ -217,8 +251,33 @@ class RunSession {
   /// O mosaico de cada camada do backbone, na ordem em que chegaram.
   final List<JevLayerSnapshot> jevLayers = [];
 
-  /// Os 128 códigos escolhidos e a confiança de cada um.
-  JevGrid? jevCodes;
+  /// Quantas passadas de decisão o pedido tem: 1 no modo "Instantâneo", 2 no "Refinado", em que
+  /// a segunda revê os códigos de que a cabeça tinha menos certeza. Vem do modo escolhido quando
+  /// a sessão abre, e o evento de início do host confirma.
+  int jevPasses;
+
+  /// Os 128 códigos e a confiança de cada um, como cada passada os deixou: a primeira escolha e,
+  /// no "Refinado", a revisão.
+  final List<JevGrid> jevCodesByPass = [];
+
+  /// Os códigos como estão agora: os da última passada que decidiu.
+  JevGrid? get jevCodes => jevCodesByPass.isEmpty ? null : jevCodesByPass.last;
+
+  /// A passada em andamento, a partir de 1 (quantas vezes o backbone começou); 0 antes da
+  /// primeira.
+  int get jevPass => jevStage(JevStageId.backbone).runs;
+
+  /// A geração está numa passada de revisão: o backbone pensa de novo e a cabeça ainda não
+  /// decidiu outra vez. O motor só manda o mosaico das camadas na primeira passada, então nesse
+  /// trecho o que há para mostrar são os códigos da escolha anterior.
+  bool get jevRevising =>
+      isRunning && jevPass > 1 && jevCodesByPass.length < jevPass;
+
+  /// Quantos códigos a passada [pass] (a partir de 2) trocou em relação à anterior; nulo se ela
+  /// não decidiu.
+  int? jevChangedIn(int pass) => pass < 2 || pass > jevCodesByPass.length
+      ? null
+      : jevCodesByPass[pass - 1].cellsDifferentFrom(jevCodesByPass[pass - 2]);
 
   /// Os quadros do decodificador, na ordem.
   final List<JevFrameSnapshot> jevFrames = [];
@@ -235,23 +294,22 @@ class RunSession {
 
   JevStageSpan jevStage(JevStageId id) => jevStages[id.index];
 
-  /// A etapa da passada em andamento, ou a última que começou; nula antes da primeira.
-  JevStageId? get jevCurrentStage {
-    for (final span in jevStages.reversed) {
-      if (span.started) return span.id;
-    }
-    return null;
-  }
+  JevStageId? _jevCurrent;
 
-  /// Tamanho da linha do tempo da trilha: camadas, os códigos, quadros.
-  int get jevTimelineLength => jevBackboneLayers + 1 + jevFrameSlots;
+  /// A etapa da passada em andamento, ou a última que começou; nula antes da primeira. No
+  /// "Refinado" ela volta de decidir para pensar quando a segunda passada começa.
+  JevStageId? get jevCurrentStage => _jevCurrent;
+
+  /// Tamanho da linha do tempo da trilha: camadas, os códigos de cada passada, quadros.
+  int get jevTimelineLength => jevBackboneLayers + jevPasses + jevFrameSlots;
 
   /// Quantos pontos da linha do tempo já aconteceram: é até onde o dedo pode rever.
   int get jevMomentsDone =>
-      jevLayers.length + (jevCodes == null ? 0 : 1) + jevFrames.length;
+      jevLayers.length + jevCodesByPass.length + jevFrames.length;
 
   /// O ponto [position] da linha do tempo (a partir de 1), se já aconteceu. As camadas ocupam
-  /// as primeiras [jevBackboneLayers] posições, os códigos a seguinte, os quadros o resto.
+  /// as primeiras [jevBackboneLayers] posições, os códigos de cada passada as [jevPasses]
+  /// seguintes, os quadros o resto.
   JevMoment? jevMomentAt(int position) {
     if (position < 1) return null;
     if (position <= jevBackboneLayers) {
@@ -260,12 +318,14 @@ class RunSession {
       }
       return null;
     }
-    if (position == jevBackboneLayers + 1) {
-      final codes = jevCodes;
-      return codes == null ? null : JevCodesMoment(codes);
+    final pass = position - jevBackboneLayers;
+    if (pass <= jevPasses) {
+      return pass <= jevCodesByPass.length
+          ? JevCodesMoment(jevCodesByPass[pass - 1], pass: pass)
+          : null;
     }
-    final index = position - jevBackboneLayers - 1;
-    if (index < 1 || index > jevFrames.length) return null;
+    final index = pass - jevPasses;
+    if (index > jevFrames.length) return null;
     return JevFrameMoment(jevFrames[index - 1], index);
   }
 
@@ -274,16 +334,21 @@ class RunSession {
     if (jevFrames.isNotEmpty) {
       return JevFrameMoment(jevFrames.last, jevFrames.length);
     }
-    final codes = jevCodes;
-    if (codes != null) return JevCodesMoment(codes);
+    if (jevCodesByPass.isNotEmpty) {
+      return JevCodesMoment(jevCodesByPass.last, pass: jevCodesByPass.length);
+    }
     if (jevLayers.isNotEmpty) return JevLayerMoment(jevLayers.last);
     return null;
   }
 
   /// A posição na trilha do ponto mais recente.
   int get jevLatestPosition {
-    if (jevFrames.isNotEmpty) return jevBackboneLayers + 1 + jevFrames.length;
-    if (jevCodes != null) return jevBackboneLayers + 1;
+    if (jevFrames.isNotEmpty) {
+      return jevBackboneLayers + jevPasses + jevFrames.length;
+    }
+    if (jevCodesByPass.isNotEmpty) {
+      return jevBackboneLayers + jevCodesByPass.length;
+    }
     return jevLayers.isEmpty ? 0 : jevLayers.last.layer;
   }
 
@@ -300,7 +365,13 @@ class RunSession {
         if (id == null) return;
         final span = jevStage(id);
         if (event.begins) {
-          span.begin ??= event.seconds;
+          // No "Refinado" pensar e decidir começam de novo depois da primeira escolha.
+          span.open(event.seconds);
+          _jevCurrent = id;
+          if (id == JevStageId.backbone && span.runs > jevPasses) {
+            // Uma passada que ninguém anunciou: a trilha ganha a marca dela.
+            jevPasses = span.runs;
+          }
           // As etapas de sempre, para o resto do app (a barra de Criar, o resumo): ler o prompt é
           // o texto, pensar e decidir são a "amostragem", pintar é decodificar.
           switch (id) {
@@ -312,9 +383,13 @@ class RunSession {
               _begin(RunStageId.decode, event.t);
           }
         } else {
-          span
-            ..begin ??= event.seconds
-            ..end = event.seconds;
+          final missed = !span.started;
+          span.close(event.seconds);
+          // O começo desta etapa se perdeu: ela vale como a atual se vier depois da que estava.
+          final current = _jevCurrent;
+          if (missed && (current == null || id.index > current.index)) {
+            _jevCurrent = id;
+          }
         }
         stagesChanged.emit();
         jevChanged.emit();
@@ -331,11 +406,27 @@ class RunSession {
             ),
           )
           ..sort((a, b) => a.layer.compareTo(b.layer));
-        jevStage(JevStageId.backbone).begin ??= event.seconds;
+        final backbone = jevStage(JevStageId.backbone);
+        if (!backbone.started) {
+          backbone.open(event.seconds);
+          final current = _jevCurrent;
+          if (current == null || current.index < JevStageId.backbone.index) {
+            _jevCurrent = JevStageId.backbone;
+          }
+        }
         _begin(RunStageId.sampling, event.t);
         jevChanged.emit();
       case JevCodesEvent():
-        jevCodes = event.grid;
+        // Uma grade por passada: se a mesma passada decidir de novo, vale a última.
+        final pass = jevPass < 1 ? 1 : jevPass;
+        if (jevCodesByPass.length >= pass) {
+          jevCodesByPass[pass - 1] = event.grid;
+        } else {
+          jevCodesByPass.add(event.grid);
+        }
+        if (jevCodesByPass.length > jevPasses) {
+          jevPasses = jevCodesByPass.length;
+        }
         jevChanged.emit();
       case JevFrameEvent():
         if (event.layers > 0) jevDecoderLayers = event.layers;
@@ -419,6 +510,7 @@ class RunSession {
         if (event.modelName.isNotEmpty) modelName = event.modelName;
         if (event.width > 0) width = event.width;
         if (event.height > 0) height = event.height;
+        if (event.passes > 0) jevPasses = event.passes;
         seed = event.seed;
       case RunPhaseChanged():
         phase = event.phase;

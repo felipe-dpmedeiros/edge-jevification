@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:edge_jevification/core/catalog/model_card.dart';
@@ -19,8 +20,8 @@ import 'support/catalog_fixture.dart';
 import 'support/create_host.dart';
 import 'support/run_view_fixture.dart';
 
-/// Jeveration: uma passada só, e a tela de run mostra o modelo por dentro (camadas, códigos,
-/// pintura) a partir dos eventos `jev*` do worker.
+/// Jeveration: uma passada (ou duas, no modo "Refinado"), e a tela de run mostra o modelo por
+/// dentro (camadas, códigos, pintura) a partir dos eventos `jev*` do worker.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -165,6 +166,130 @@ void main() {
       );
     });
 
+    test(
+      'Refinado: a segunda passada reabre pensar e decidir, e a trilha guarda as duas escolhas',
+      () {
+        // A primeira escolha está feita e o backbone pensa de novo.
+        final thinking = jevSession(
+          layers: 32,
+          codes: true,
+          passes: 2,
+          revision: 1,
+        );
+        expect(thinking.jevPasses, 2);
+        expect(thinking.jevPass, 2);
+        expect(thinking.jevRevising, isTrue);
+        // Pensar volta a ser a etapa em andamento, mesmo com decidir já tendo acontecido.
+        expect(thinking.jevCurrentStage, JevStageId.backbone);
+        expect(thinking.jevStage(JevStageId.backbone).done, isFalse);
+        expect(thinking.jevStage(JevStageId.backbone).seconds, isNull);
+        expect(thinking.jevStage(JevStageId.head).seconds, closeTo(0.6, 1e-6));
+        // A trilha reserva um lugar para cada escolha desde o começo.
+        expect(thinking.jevTimelineLength, 32 + 2 + 12);
+        expect(thinking.jevMomentsDone, 32 + 1);
+        expect(thinking.jevLatestPosition, 33);
+        expect(
+          thinking.jevMomentAt(33),
+          isA<JevCodesMoment>().having((m) => m.pass, 'pass', 1),
+        );
+        // A revisão ainda não aconteceu: não dá para rever.
+        expect(thinking.jevMomentAt(34), isNull);
+        expect(thinking.jevChangedIn(2), isNull);
+
+        // A cabeça decide de novo: pensar fechou com a soma das duas passadas.
+        final choosing = jevSession(
+          layers: 32,
+          codes: true,
+          passes: 2,
+          revision: 2,
+        );
+        expect(choosing.jevRevising, isTrue);
+        expect(choosing.jevCurrentStage, JevStageId.head);
+        expect(
+          choosing.jevStage(JevStageId.backbone).seconds,
+          closeTo(32 * 0.19 + 5.0, 1e-6),
+        );
+        expect(choosing.jevStage(JevStageId.head).done, isFalse);
+
+        // Os códigos revistos chegaram e a pintura começou.
+        final painting = jevSession(
+          layers: 32,
+          codes: true,
+          frames: 3,
+          frame: frame,
+          passes: 2,
+          revision: 3,
+        );
+        expect(painting.jevRevising, isFalse);
+        expect(painting.jevCodesByPass, hasLength(2));
+        expect(painting.jevCodes, same(painting.jevCodesByPass.last));
+        expect(painting.jevChangedIn(2), 10);
+        expect(painting.jevStage(JevStageId.head).runs, 2);
+        expect(
+          painting.jevStage(JevStageId.head).seconds,
+          closeTo(0.6 + 0.5, 1e-6),
+        );
+        expect(painting.jevCurrentStage, JevStageId.decode);
+        expect(painting.currentStage, RunStageId.decode);
+        expect(painting.jevMomentsDone, 32 + 2 + 3);
+        expect(
+          painting.jevMomentAt(34),
+          isA<JevCodesMoment>().having((m) => m.pass, 'pass', 2),
+        );
+        expect(
+          painting.jevMomentAt(35),
+          isA<JevFrameMoment>().having((m) => m.index, 'index', 1),
+        );
+        expect(painting.jevMomentAt(38), isNull);
+        expect(painting.jevLatestPosition, 32 + 2 + 3);
+      },
+    );
+
+    test(
+      'as passadas chegam com o evento de início, ou quando o backbone recomeça',
+      () {
+        final session = RunSession(
+          prompt: 'x',
+          modelId: '',
+          modelName: '',
+          width: 512,
+          height: 512,
+        );
+        expect(session.jevPasses, 1);
+        session.apply(
+          RunEvent.parse({
+            'type': 'start',
+            't': 0,
+            'kind': 'generate',
+            'modelId': 'jeveration-512',
+            'modelName': 'Jeveration',
+            'family': 'jeveration',
+            'width': 512,
+            'height': 512,
+            'seed': 1,
+            'passes': 2,
+          })!,
+        );
+        expect(session.jevPasses, 2);
+        expect(session.jevTimelineLength, 32 + 2 + 12);
+
+        // Um host que não anuncia as passadas: a segunda entra na trilha quando acontece.
+        final unannounced = jevSession(layers: 32, codes: true);
+        expect(unannounced.jevPasses, 1);
+        unannounced.apply(
+          const JevStageEvent(
+            9000,
+            stage: 'backbone',
+            state: 'begin',
+            seconds: 6.9,
+          ),
+        );
+        expect(unannounced.jevPasses, 2);
+        expect(unannounced.jevRevising, isTrue);
+        expect(unannounced.jevCurrentStage, JevStageId.backbone);
+      },
+    );
+
     test('a família chega no evento de início e avisa a tela', () {
       final session = RunSession(
         prompt: 'x',
@@ -202,8 +327,22 @@ void main() {
       }
     }
 
-    Future<void> pumpRun(WidgetTester tester, RunSession session) async {
-      tester.view.physicalSize = const Size(720, 1600);
+    /// A tela do aparelho de teste: 384 × 854 dp.
+    const phone = Size(768, 1708);
+
+    /// A legenda das alturas da trilha cabe inteira ao lado do estado, sem reticências.
+    bool legendFits(WidgetTester tester) => !tester
+        .renderObject<RenderParagraph>(
+          find.text('altura: mudança · confiança · detalhe'),
+        )
+        .didExceedMaxLines;
+
+    Future<void> pumpRun(
+      WidgetTester tester,
+      RunSession session, {
+      Size size = const Size(720, 1600),
+    }) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(const SizedBox());
@@ -292,6 +431,161 @@ void main() {
         expect(find.text('quadro 4 de 12'), findsOneWidget);
         expect(find.text('CONFIANÇA'), findsOneWidget);
         expect(find.text('4/12'), findsOneWidget);
+        expect(tester.hasRunningAnimations, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Refinado, segunda passada: o palco fica nos códigos e diz que o modelo revê',
+      (tester) async {
+        final session = jevSession(
+          layers: 32,
+          codes: true,
+          passes: 2,
+          revision: 1,
+        );
+        await pumpRun(tester, session, size: phone);
+        expect(find.text('REVENDO · 2ª PASSADA'), findsOneWidget);
+        expect(
+          find.textContaining('Revisão: o modelo mantém a metade dos códigos'),
+          findsOneWidget,
+        );
+        expect(find.text('pensando de novo'), findsOneWidget);
+        expect(legendFits(tester), isTrue);
+        // Em qual passada está, no lugar do quanto a última camada mudou.
+        expect(find.text('PASSADA'), findsOneWidget);
+        expect(find.text('2/2'), findsOneWidget);
+        expect(find.text('MUDANÇA'), findsNothing);
+        expect(find.text('80%'), findsOneWidget);
+        // O modelo pensa por uns 5 s sem mandar nada: a tela fica parada, sem laço.
+        expect(tester.hasRunningAnimations, isFalse);
+        expect(tester.takeException(), isNull);
+
+        // A cabeça decide de novo...
+        session
+          ..apply(
+            const JevStageEvent(
+              13000,
+              stage: 'backbone',
+              state: 'end',
+              seconds: 11.88,
+            ),
+          )
+          ..apply(
+            const JevStageEvent(
+              13000,
+              stage: 'head',
+              state: 'begin',
+              seconds: 11.88,
+            ),
+          );
+        await tester.pump();
+        expect(find.text('escolhendo de novo'), findsOneWidget);
+        expect(find.text('REVENDO · 2ª PASSADA'), findsOneWidget);
+        expect(legendFits(tester), isTrue);
+
+        // ...e os códigos revistos tomam o lugar dos da primeira escolha.
+        session
+          ..apply(JevCodesEvent(13500, grid: jevRevisedCodesGrid()))
+          ..apply(
+            const JevStageEvent(
+              13500,
+              stage: 'head',
+              state: 'end',
+              seconds: 12.38,
+            ),
+          );
+        await settle(tester);
+        expect(find.text('REVISÃO · CONFIANÇA 91%'), findsOneWidget);
+        expect(
+          find.text(
+            'Os 128 códigos depois da revisão. Brilho: a confiança em cada um.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('80% → 91%'), findsOneWidget);
+        expect(tester.hasRunningAnimations, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Refinado: a trilha tem as duas escolhas, e o dedo revê cada uma',
+      (tester) async {
+        final session = jevSession(
+          layers: 32,
+          codes: true,
+          frames: 2,
+          frame: frame,
+          passes: 2,
+          revision: 3,
+        );
+        await pumpRun(tester, session);
+        final rail = tester.getRect(
+          find
+              .descendant(
+                of: find.byType(JevLayerRail),
+                matching: find.byType(GestureDetector),
+              )
+              .first,
+        );
+        // 32 camadas, duas marcas de largura dupla para os códigos, 12 quadros, 16 px de folga.
+        final unit = (rail.width - 16) / (32 + 2 * 2 + 12);
+        final codes = rail.left + unit * 32 + 8;
+        await tester.tapAt(Offset(codes + unit, rail.center.dy));
+        await tester.pump();
+        expect(find.text('voltar ao vivo'), findsOneWidget);
+        expect(find.text('1ª ESCOLHA · CONFIANÇA 80%'), findsOneWidget);
+        expect(find.text('confiança média 80%'), findsOneWidget);
+        // A revisão diz quantos códigos trocou.
+        await tester.tapAt(Offset(codes + unit * 3, rail.center.dy));
+        await tester.pump();
+        expect(find.text('REVISÃO · CONFIANÇA 91%'), findsOneWidget);
+        expect(
+          find.text('confiança média 91% · trocou 10 de 128'),
+          findsOneWidget,
+        );
+        // Os quadros vêm depois das duas marcas.
+        await tester.tapAt(
+          Offset(codes + unit * 4 + 8 + unit * 0.5, rail.center.dy),
+        );
+        await tester.pump();
+        expect(find.text('CAMADA 2/24'), findsOneWidget);
+        await tester.tap(find.text('voltar ao vivo'));
+        await settle(tester);
+        expect(find.text('PINTANDO · CAMADA 4/24'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Refinado pronto: as duas passadas somam em pensar, e a confiança aparece antes e depois',
+      (tester) async {
+        final session = jevSession(
+          layers: 32,
+          codes: true,
+          frames: 12,
+          frame: frame,
+          passes: 2,
+          revision: 3,
+        );
+        await pumpRun(tester, session, size: phone);
+        completeJevSession(session, finalImage.path, refined: true);
+        await tester.pump();
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(find.text('Pronta · Jeveration'), findsOneWidget);
+        expect(find.text('IMAGEM · 512×512'), findsOneWidget);
+        // Pensar: 6,08 s da primeira passada e 5 s da segunda. Decidir: 0,6 s e 0,5 s.
+        expect(find.textContaining('pensar 11,1 s'), findsOneWidget);
+        expect(find.textContaining('decidir 1,1 s'), findsOneWidget);
+        expect(find.text('2 passadas · 12 quadros'), findsOneWidget);
+        expect(legendFits(tester), isTrue);
+        expect(find.text('17,4 s'), findsOneWidget);
+        expect(find.text('11,1 s'), findsOneWidget);
+        expect(find.text('80% → 91%'), findsOneWidget);
         expect(tester.hasRunningAnimations, isFalse);
         expect(tester.takeException(), isNull);
       },
