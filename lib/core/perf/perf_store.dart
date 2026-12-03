@@ -191,8 +191,8 @@ class PerfStore {
 
   /// A referência do catálogo (medida no aparelho de teste a um lado de quadrado) levada para
   /// outra área. Uma foto passa pela torre de visão e põe 256 tokens a mais no backbone: a
-  /// primeira edição de uma foto mediu 35 a 37 s no aparelho de teste, contra 12 s do texto para
-  /// imagem (outra versão da mesma foto sai em ~16 s, e a medida daqui passa a valer).
+  /// primeira edição de uma foto mediu 30 s no aparelho de teste, contra 11 s do texto para
+  /// imagem (outra versão da mesma foto sai em ~12 s, e a medida daqui passa a valer).
   static int? referenceSeconds({
     required Recipe recipe,
     required int width,

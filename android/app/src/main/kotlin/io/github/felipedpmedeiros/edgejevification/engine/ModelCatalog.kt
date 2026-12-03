@@ -154,7 +154,7 @@ internal object ModelCatalog {
         id = JEVERATION_EDIT_ID,
         name = "Jeveration · 512 px · edição",
         shortName = "Jeveration Edit",
-        description = "${jeveration.description} Com a torre de visão: anime, Ghibli e aquarela a partir de uma foto, colorir foto em preto e branco, e desenho ou mapa de profundidade virando imagem. ~40 s na primeira edição de uma foto; variações da mesma foto, ~16 s.",
+        description = "${jeveration.description} Com a torre de visão: anime, Ghibli e aquarela a partir de uma foto, colorir foto em preto e branco, e desenho ou mapa de profundidade virando imagem. ~30 s na primeira edição de uma foto; outras versões da mesma foto, ~12 s.",
         artifacts = jeveration.artifacts + jevVision + jevSourceBranch,
         supportsEditing = true,
     )

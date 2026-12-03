@@ -5,7 +5,7 @@
 Image generation and photo edits that run entirely on an Android phone, with
 [Jeveration](https://arxiv.org/abs/2611.24738): a frozen Qwen3.5-4B decides all 128 tokens of a 512 × 512
 image at once, so there are no diffusion steps, just **one forward pass**. On a phone CPU that is about
-15 seconds per image. Nothing leaves the phone: the internet is only used to download the models.
+11 seconds per image. Nothing leaves the phone: the internet is only used to download the models.
 
 *Em português: veja o [resumo](#em-português) no fim. A interface do app é em português.*
 
@@ -14,24 +14,27 @@ image at once, so there are no diffusion steps, just **one forward pass**. On a 
 
 ## What it does
 
-- **Criar** (text to image). An English prompt becomes a 512 × 512 image in about 14 s on a phone with four
-  Cortex-A78 cores (backbone 7.7 s, head 0.7 s, decoder 5.9 s), plus about 13 s to load the model the first
-  time.
+- **Criar** (text to image). An English prompt becomes a 512 × 512 image in about 11 s on a phone with four
+  Cortex-A78 cores (backbone 6.4 s, head 0.5 s, decoder 4.3 s), plus about 8 s to load the model the first
+  time. A second mode, *Refinado*, runs one more pass over the half of the image tokens the model was least
+  sure of, which fixes hands, legs and duplicated animals, and takes about 17 s.
 - **Editar** (photo edits). The six image-to-image tasks of the Jeveration checkpoint: anime, Ghibli,
   watercolor and colorize work on any photo, without a prompt; *drawing to image* (white lines on black) and
-  *depth to image* (light is near) take a short English caption. The first edit of a photo takes about 36 s;
-  another version of the same photo and task, about 16 s.
+  *depth to image* (light is near) take a short English caption. The first edit of a photo takes about 30 s;
+  another version of the same photo and task, about 12 s.
 - **The model at work.** While it runs, the screen shows the pass itself: the 32 backbone layers thinking,
   the 128 decision tokens and how sure the head is of each one, and the 24 decoder layers painting the
   picture.
 - **Galeria.** Every image keeps its prompt, seed and timings; export to *Pictures/EdgeJevification* or
   share.
-- **Modelos.** The app downloads the models itself, checks their SHA-256 and can delete them again.
+- **Modelos.** The app downloads the models itself, checks their SHA-256 and can delete them again. With a
+  single model there is no Modelos tab: its page (download, cancel, remove) opens from *Criar › model ›
+  Detalhes do modelo*, and the tab appears by itself when the catalog gets a second model.
 
 ## Requirements
 
-- An arm64 phone with Android 11 or newer and 8 GB of RAM or more: the engine peaks at about 5 GB
-  (0.4 GB more while editing).
+- An arm64 phone with Android 11 or newer and 8 GB of RAM or more: the engine peaks at about 3.8 GB
+  (4.2 GB while editing).
 - 4.3 GB of free storage for text to image, 385 MB more for photo edits.
 - Nothing else. The engine runs on the CPU (the fast cores, ARMv8.2 with dotprod and fp16); no GPU or NPU is
   needed.
@@ -78,7 +81,7 @@ publishing a release.
 
 | Path | What |
 | --- | --- |
-| `lib/` | Flutter interface: Criar, Editar, Galeria, Modelos, the live view of the pass |
+| `lib/` | Flutter interface: Criar, Editar, Galeria (and Modelos once the catalog has a second model), the live view of the pass |
 | `android/` | Kotlin host: platform channels, the download service, the `:lumenjev` worker process |
 | `native/lumenjev/` | the C++ engine (backbone driver, head, decoder, CLIP text, vision) and its JNI |
 | `native/third_party/llama.cpp/` | llama.cpp v1.1.0, as a git submodule |
@@ -90,8 +93,6 @@ publishing a release.
 - Prompts in English, one fixed size (512 × 512), one image per pass.
 - *Drawing to image* and *depth to image* expect the drawing or the depth map itself; the annotators that make
   them from a photo are not ported.
-- The engine can refine an image with extra passes that re-decide the least sure tokens (`jev_cli --rounds`);
-  the app does not offer it yet.
 - The vision tower runs through llama.cpp's preprocessing and was not compared tensor by tensor with the
   Hugging Face implementation.
 
@@ -114,7 +115,7 @@ Jeveration is the work of its authors; this project only ports it to phones. If 
 ## Em português
 
 O Edge Jevification gera imagens e edita fotos no próprio celular Android com o Jeveration: uma passada só,
-sem passos de difusão, cerca de 15 s por imagem na CPU de um celular com quatro núcleos Cortex-A78. A aba
+sem passos de difusão, cerca de 11 s por imagem na CPU de um celular com quatro núcleos Cortex-A78. A aba
 **Criar** transforma uma descrição em inglês numa imagem de 512 × 512; a aba **Editar** aplica a uma foto uma das
 seis tarefas do modelo (anime, Ghibli, aquarela, colorir, desenho para imagem e profundidade para imagem). Durante
 a geração a tela mostra o modelo trabalhando, camada por camada. Tudo fica no aparelho; a internet só baixa os
