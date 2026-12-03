@@ -12,6 +12,8 @@ import '../../design/components/model_row.dart';
 import '../../design/components/sheets.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/studio_widgets.dart';
+import '../../l10n/domain_copy.dart';
+import '../../l10n/localization.dart';
 
 /// Os detalhes de um modelo de imagem: o que faz bem, capacidades, tempo medido por formato
 /// neste aparelho, memória, licença, as opções com download e remoção individuais, os
@@ -41,11 +43,11 @@ class ModelDetailsPage extends StatelessWidget {
     final card = catalog.snapshot.card(cardId);
     if (card == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Modelo')),
-        body: const EmptyState(
+        appBar: AppBar(title: Text(context.l10n.model)),
+        body: EmptyState(
           icon: Icons.inventory_2_outlined,
-          title: 'Modelo fora do catálogo',
-          message: 'Ele saiu do catálogo deste aparelho.',
+          title: context.l10n.modelOutsideCatalog,
+          message: context.l10n.modelOutsideCatalogDescription,
         ),
       );
     }
@@ -59,12 +61,12 @@ class ModelDetailsPage extends StatelessWidget {
         actions: [
           if (card.custom)
             PopupMenuButton<String>(
-              tooltip: 'Mais opções',
+              tooltip: context.l10n.moreOptions,
               onSelected: (_) => _forget(context, card),
-              itemBuilder: (_) => const [
+              itemBuilder: (_) => [
                 PopupMenuItem(
                   value: 'forget',
-                  child: Text('Esquecer o manifesto'),
+                  child: Text(context.l10n.forgetManifest),
                 ),
               ],
             ),
@@ -85,16 +87,20 @@ class ModelDetailsPage extends StatelessWidget {
               Expanded(
                 child: Text(
                   [
-                    card.role.label,
+                    card.role.localizedLabel(context.l10n),
                     switch (card.status) {
-                      CatalogStatus.recommended => 'Recomendado',
-                      CatalogStatus.available => 'Disponível',
-                      CatalogStatus.experimental => 'Experimental',
+                      CatalogStatus.recommended => context.l10n.recommended,
+                      CatalogStatus.available => context.l10n.available,
+                      CatalogStatus.experimental => context.l10n.experimental,
                     },
                     if (card.installed)
-                      'No aparelho · ${formatBytes(card.installedBytes)}'
+                      context.l10n.onDeviceSize(
+                        formatBytes(card.installedBytes),
+                      )
                     else
-                      'Baixa ${formatBytes(card.downloadBytes)}',
+                      context.l10n.downloadsSize(
+                        formatBytes(card.downloadBytes),
+                      ),
                   ].join(' · '),
                   style: text.labelLarge?.copyWith(
                     color: scheme.onSurfaceVariant,
@@ -105,17 +111,17 @@ class ModelDetailsPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Text(card.summary, style: text.bodyLarge),
+          Text(card.localizedSummary(context.l10n), style: text.bodyLarge),
           const SizedBox(height: 24),
-          const SectionLabel('Capacidades'),
+          SectionLabel(context.l10n.capabilities),
           const SizedBox(height: 8),
           _Capabilities(card: card, catalog: catalog),
           const SizedBox(height: 24),
-          const SectionLabel('Tempo neste aparelho'),
+          SectionLabel(context.l10n.onDeviceTiming),
           const SizedBox(height: 8),
           _Timings(card: card, catalog: catalog),
           const SizedBox(height: 24),
-          const SectionLabel('Licença'),
+          SectionLabel(context.l10n.license),
           const SizedBox(height: 8),
           LumenCard(
             child: Column(
@@ -124,7 +130,7 @@ class ModelDetailsPage extends StatelessWidget {
                 Text(card.license.name, style: text.titleSmall),
                 const SizedBox(height: 4),
                 Text(
-                  card.license.commercial.label,
+                  card.license.commercial.localizedLabel(context.l10n),
                   style: text.labelLarge?.copyWith(
                     color: switch (card.license.commercial) {
                       Commercial.yes => LumenColors.acid,
@@ -144,24 +150,24 @@ class ModelDetailsPage extends StatelessWidget {
               ],
             ),
           ),
-          if (_options(card).isNotEmpty) ...[
+          if (_options(context, card).isNotEmpty) ...[
             const SizedBox(height: 24),
-            const SectionLabel('Opções'),
+            SectionLabel(context.l10n.options),
             const SizedBox(height: 8),
-            for (final option in _options(card)) ...[
+            for (final option in _options(context, card)) ...[
               _OptionRow(card: card, option: option, catalog: catalog),
               const SizedBox(height: 8),
             ],
           ],
           const SizedBox(height: 16),
-          const SectionLabel('Componentes'),
+          SectionLabel(context.l10n.components),
           const SizedBox(height: 8),
           for (final component in card.components) ...[
             _ComponentRow(component: component, catalog: catalog),
             const SizedBox(height: 8),
           ],
           const SizedBox(height: 16),
-          const SectionLabel('Dados técnicos'),
+          SectionLabel(context.l10n.technicalData),
           const SizedBox(height: 8),
           _Technical(card: card),
           if (card.installed) ...[
@@ -175,7 +181,7 @@ class ModelDetailsPage extends StatelessWidget {
                 minimumSize: const Size.fromHeight(LumenSpace.touch),
               ),
               icon: const Icon(Icons.delete_outline_rounded),
-              label: const Text('Remover do aparelho'),
+              label: Text(context.l10n.removeFromDevice),
             ),
           ],
         ],
@@ -197,14 +203,22 @@ class ModelDetailsPage extends StatelessWidget {
                     onUse();
                   },
                   icon: const Icon(Icons.auto_awesome_rounded),
-                  label: const Text('Usar em Criar'),
+                  label: Text(context.l10n.useInCreate),
                 )
               : installingHere
               ? FilledButton.tonalIcon(
                   onPressed: catalog.cancelInstall,
                   icon: const Icon(Icons.close_rounded),
                   label: Text(
-                    'Baixando ${((card.variants.where((v) => v.installing).firstOrNull?.progress ?? 0) * 100).round()} % · Cancelar',
+                    context.l10n.cancelModelDownload(
+                      ((card.variants
+                                      .where((v) => v.installing)
+                                      .firstOrNull
+                                      ?.progress ??
+                                  0) *
+                              100)
+                          .round(),
+                    ),
                   ),
                 )
               : FilledButton.icon(
@@ -214,8 +228,10 @@ class ModelDetailsPage extends StatelessWidget {
                   icon: const Icon(Icons.download_rounded),
                   label: Text(
                     download != null
-                        ? 'Outro download em andamento'
-                        : 'Baixar ${formatBytes(card.downloadBytes)}',
+                        ? context.l10n.anotherDownload
+                        : context.l10n.downloadModelSize(
+                            formatBytes(card.downloadBytes),
+                          ),
                   ),
                 ),
         ),
@@ -228,31 +244,28 @@ class ModelDetailsPage extends StatelessWidget {
     CatalogController catalog,
     ModelSelection selection,
   ) async {
+    final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final failure = await catalog.install(selection);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(
-            failure ?? 'Baixando. O progresso aparece aqui e na notificação.',
-          ),
-        ),
+        SnackBar(content: Text(failure ?? l10n.downloadProgressNotice)),
       );
   }
 
   Future<void> _removeAll(BuildContext context, ModelCard card) async {
+    final l10n = context.l10n;
     final catalog = CatalogScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
     final confirmed = await showChoiceSheet<bool>(
       context,
-      title: 'Remover ${card.name}?',
-      body:
-          'Os arquivos que outro modelo instalado também usa ficam no aparelho. Dá para baixar de novo depois.',
-      choices: const [
+      title: context.l10n.removeModelQuestion(card.name),
+      body: context.l10n.removeSharedFilesDescription,
+      choices: [
         SheetChoice(
           value: true,
-          label: 'Remover do aparelho',
+          label: context.l10n.removeFromDevice,
           icon: Icons.delete_outline_rounded,
           primary: true,
         ),
@@ -263,9 +276,7 @@ class ModelDetailsPage extends StatelessWidget {
       final freed = await catalog.deleteCard(card.id);
       messenger.showSnackBar(
         SnackBar(
-          content: Text(
-            '${card.name} removido; ${formatBytes(freed)} liberados.',
-          ),
+          content: Text(l10n.removedModel(card.name, formatBytes(freed))),
         ),
       );
     } on PlatformException catch (error) {
@@ -276,17 +287,18 @@ class ModelDetailsPage extends StatelessWidget {
   }
 
   Future<void> _forget(BuildContext context, ModelCard card) async {
+    final l10n = context.l10n;
     final catalog = CatalogScope.read(context);
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final confirmed = await showChoiceSheet<bool>(
       context,
-      title: 'Esquecer ${card.name}?',
-      body: 'O manifesto e os arquivos que só este pacote usa são apagados.',
-      choices: const [
+      title: context.l10n.forgetModelQuestion(card.name),
+      body: context.l10n.forgetManifestDescription,
+      choices: [
         SheetChoice(
           value: true,
-          label: 'Esquecer o pacote',
+          label: context.l10n.forgetPackage,
           icon: Icons.delete_forever_outlined,
           primary: true,
         ),
@@ -301,8 +313,8 @@ class ModelDetailsPage extends StatelessWidget {
         SnackBar(
           content: Text(
             freed == 0
-                ? 'Pacote esquecido.'
-                : 'Pacote esquecido; ${formatBytes(freed)} liberados.',
+                ? l10n.packageForgotten
+                : l10n.packageForgottenFreed(formatBytes(freed)),
           ),
         ),
       );
@@ -314,7 +326,7 @@ class ModelDetailsPage extends StatelessWidget {
   }
 
   /// As opções além da combinação padrão, cada uma com o papel dos arquivos que só ela usa.
-  static List<_Option> _options(ModelCard card) {
+  static List<_Option> _options(BuildContext context, ModelCard card) {
     final base = card.defaultSelection;
     final basePack = card.variantFor(base)?.packId;
     final roles = {for (final c in card.components) ...c.roles};
@@ -322,8 +334,8 @@ class ModelDetailsPage extends StatelessWidget {
       for (final recipe in card.recipes)
         if (recipe.id != card.defaultRecipe.id) ...[
           _Option(
-            label: recipe.label,
-            summary: recipe.summary,
+            label: recipe.localizedLabel(context.l10n),
+            summary: recipe.localizedSummary(context.l10n),
             role: 'recipe:${recipe.id}',
             experimental: recipe.experimental,
             selection: base.copyWith(
@@ -334,9 +346,10 @@ class ModelDetailsPage extends StatelessWidget {
           // As outras precisões da receita têm arquivo próprio: baixar e apagar à parte.
           for (final precision in recipe.precisions.skip(1))
             _Option(
-              label: '${recipe.label} · ${precision.toUpperCase()}',
+              label:
+                  '${recipe.localizedLabel(context.l10n)} · ${precision.toUpperCase()}',
               summary: [
-                'Os mesmos pesos em ${precision.toUpperCase()}',
+                context.l10n.sameWeightsPrecision(precision.toUpperCase()),
                 if (recipe.precisionNotes[precision] case final note?) note,
               ].join(': '),
               role: 'recipe:${recipe.id}:$precision',
@@ -357,17 +370,18 @@ class ModelDetailsPage extends StatelessWidget {
           ),
       for (final addOn in card.addOns)
         _Option(
-          label: addOn.label,
-          summary: addOn.summary,
+          label: addOn.localizedLabel(context.l10n),
+          summary: addOn.localizedSummary(context.l10n),
           role: 'addOn:${addOn.id}',
           selection: base.withAddOn(addOn.id, true),
         ),
       for (final role in roles)
         if (role.startsWith('precision:'))
           _Option(
-            label: 'Precisão ${role.substring(10).toUpperCase()}',
-            summary:
-                'Pesos em ${role.substring(10).toUpperCase()}: mais fiéis e maiores que os padrão.',
+            label: context.l10n.precision(role.substring(10).toUpperCase()),
+            summary: context.l10n.precisionWeights(
+              role.substring(10).toUpperCase(),
+            ),
             role: role,
             selection: base.copyWith(precisionId: role.substring(10)),
           ),
@@ -428,19 +442,19 @@ class _OptionRow extends StatelessWidget {
     Widget action;
     if (variant.installing) {
       action = Text(
-        'Baixando ${(variant.progress * 100).round()} %',
+        context.l10n.optionDownloading((variant.progress * 100).round()),
         style: text.labelLarge?.copyWith(color: LumenColors.amber),
       );
     } else if (variant.installed) {
       action = own.isEmpty
           ? Text(
-              'No aparelho',
+              context.l10n.onDevice,
               style: text.labelLarge?.copyWith(color: LumenColors.acid),
             )
           : TextButton.icon(
               onPressed: () => _remove(context, own),
               icon: const Icon(Icons.delete_outline_rounded),
-              label: const Text('Remover'),
+              label: Text(context.l10n.remove),
             );
     } else {
       action = FilledButton.tonalIcon(
@@ -462,8 +476,8 @@ class _OptionRow extends StatelessWidget {
           Text(option.summary, style: text.bodySmall),
           if (option.experimental) ...[
             const SizedBox(height: 6),
-            const StatusPill(
-              label: 'Experimental',
+            StatusPill(
+              label: context.l10n.experimental,
               icon: Icons.science_outlined,
               color: LumenColors.amber,
             ),
@@ -476,19 +490,19 @@ class _OptionRow extends StatelessWidget {
   }
 
   Future<void> _remove(BuildContext context, List<String> files) async {
+    final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final bytes = card.components
         .where((component) => files.contains(component.file))
         .fold<int>(0, (sum, component) => sum + component.bytes);
     final confirmed = await showChoiceSheet<bool>(
       context,
-      title: 'Remover ${option.label}?',
-      body:
-          'Sai só o que esta opção usa (${formatBytes(bytes)}). O resto de ${card.name} continua.',
-      choices: const [
+      title: context.l10n.removeOptionQuestion(option.label),
+      body: context.l10n.removeOptionDescription(formatBytes(bytes), card.name),
+      choices: [
         SheetChoice(
           value: true,
-          label: 'Remover a opção',
+          label: context.l10n.removeOption,
           icon: Icons.delete_outline_rounded,
           primary: true,
         ),
@@ -499,9 +513,7 @@ class _OptionRow extends StatelessWidget {
       final freed = await catalog.deleteCard(card.id, files: files);
       messenger.showSnackBar(
         SnackBar(
-          content: Text(
-            '${option.label} removida; ${formatBytes(freed)} liberados.',
-          ),
+          content: Text(l10n.removedOption(option.label, formatBytes(freed))),
         ),
       );
     } on PlatformException catch (error) {
@@ -538,12 +550,15 @@ class _Capabilities extends StatelessWidget {
         capability,
       );
       final note = switch (state.readiness) {
-        Readiness.ready => 'pronto',
+        Readiness.ready => context.l10n.readyLower,
         Readiness.needsDownload =>
           addOn != null
-              ? 'com ${addOn.label} (+${formatBytes(state.bytes)})'
-              : 'depois de baixar',
-        Readiness.unavailable => state.reason ?? 'indisponível',
+              ? context.l10n.capabilityWithAddon(
+                  addOn.localizedLabel(context.l10n),
+                  formatBytes(state.bytes),
+                )
+              : context.l10n.afterDownload,
+        Readiness.unavailable => context.l10n.unavailable,
       };
       rows.add(
         Padding(
@@ -561,7 +576,7 @@ class _Capabilities extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: Capabilities.label(capability),
+                        text: capability.localizedLabel(context.l10n),
                         style: text.bodyMedium,
                       ),
                       TextSpan(text: '  $note', style: text.bodySmall),
@@ -634,18 +649,21 @@ class _Timings extends StatelessWidget {
                   child: Text(
                     recipes.length > 1
                         ? [
-                            mode.label,
-                            card.stepsLabel(mode.steps),
+                            mode.localizedLabel(context.l10n),
+                            card.localizedStepsLabel(context.l10n, mode.steps),
                             if (tiers.length > 1) '$side px',
                           ].join(' · ')
-                        : '${entry.key.label} · $side px',
+                        : '${entry.key.localizedLabel(context.l10n)} · $side px',
                     style: text.bodyMedium,
                   ),
                 ),
                 Text(
                   estimate.measured
-                      ? '${estimate.short} · medido (${estimate.samples})'
-                      : '${estimate.short} · estimativa',
+                      ? context.l10n.measuredEstimate(
+                          estimate.short,
+                          estimate.samples,
+                        )
+                      : context.l10n.estimatedTime(estimate.short),
                   style: text.labelLarge?.copyWith(
                     color: estimate.measured ? LumenColors.acid : null,
                     fontFeatures: tabularFigures,
@@ -662,21 +680,17 @@ class _Timings extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (rows.isEmpty)
-            Text(
-              'Sem tempo de referência para este modelo.',
-              style: text.bodySmall,
-            )
+            Text(context.l10n.noTimeReference, style: text.bodySmall)
           else
             ...rows,
           const SizedBox(height: 6),
           Text(
             [
               if (recipes.length < 2)
-                '${recipe.label}, ${card.stepsLabel(recipe.steps)}',
+                '${recipe.localizedLabel(context.l10n)}, ${card.localizedStepsLabel(context.l10n, recipe.steps)}',
               if (peak != null)
-                'pico de memória ${formatBytes(peak * 1024 * 1024)}',
-              if (!anyMeasured)
-                'o tempo de verdade aparece depois da primeira geração',
+                context.l10n.memoryPeak(formatBytes(peak * 1024 * 1024)),
+              if (!anyMeasured) context.l10n.actualTimeNotice,
             ].join(' · '),
             style: text.bodySmall,
           ),
@@ -722,13 +736,15 @@ class _ComponentRow extends StatelessWidget {
                 Text(
                   [
                     formatBytes(component.bytes),
-                    component.ready ? 'no aparelho' : 'falta baixar',
+                    component.ready
+                        ? context.l10n.onDeviceLower
+                        : context.l10n.needsDownload,
                   ].join(' · '),
                   style: text.bodySmall?.copyWith(fontFeatures: tabularFigures),
                 ),
                 if (shared.isNotEmpty)
                   Text(
-                    'Compartilhado com ${shared.join(', ')}',
+                    context.l10n.sharedWith(shared.join(', ')),
                     style: text.bodySmall?.copyWith(color: LumenColors.cyan),
                   ),
               ],
@@ -752,10 +768,10 @@ class _Technical extends StatelessWidget {
       for (final recipe in card.recipes) ...recipe.precisions,
     }.map((p) => p.toUpperCase()).join(', ');
     final facts = <(String, String)>[
-      ('Família', card.family),
-      ('Identificador', card.id),
-      ('Quantização', precisions),
-      ('Lados aceitos', card.sizes.map((s) => '$s').join(', ')),
+      (context.l10n.family, card.family),
+      (context.l10n.identifier, card.id),
+      (context.l10n.quantization, precisions),
+      (context.l10n.supportedSides, card.sizes.map((s) => '$s').join(', ')),
       ('Padrão', '${card.defaultResolution} px'),
       for (final component in card.components)
         (

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'lumen_logo.dart';
+import '../l10n/localization.dart';
 
 /// Cabeçalho de aba: título, ação à direita e, quando faz falta, uma linha de apoio e um controle
 /// preso embaixo. Sem linha divisória: a separação vem do tom das superfícies.
@@ -47,7 +48,7 @@ class LumenHeader extends StatelessWidget {
                 if (onBack != null) ...[
                   IconButton(
                     onPressed: onBack,
-                    tooltip: 'Voltar',
+                    tooltip: context.l10n.back,
                     icon: const Icon(Icons.arrow_back_rounded),
                   ),
                   const SizedBox(width: LumenSpace.x1),

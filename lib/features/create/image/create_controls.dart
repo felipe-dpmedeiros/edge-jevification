@@ -10,6 +10,8 @@ import '../../../design/components/recipe_chip.dart';
 import '../../run/live/hold_to_cancel.dart';
 import '../../../theme/app_theme.dart';
 import 'format_sheet.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 /// As três escolhas da receita: o modelo numa linha inteira e, embaixo, o formato e o modo.
 class RecipeRow extends StatelessWidget {
@@ -60,7 +62,7 @@ class RecipeRow extends StatelessWidget {
             if (otherPrecision != null) otherPrecision,
           ].join(' · ');
     final modelLabel = card == null
-        ? (catalog.loading ? 'Carregando…' : 'Escolher modelo')
+        ? (catalog.loading ? context.l10n.loading : context.l10n.chooseModel)
         : variant != null && variant.installing
         ? '$cardName · ${(variant.progress * 100).round()}%'
         : cardName;
@@ -75,7 +77,7 @@ class RecipeRow extends StatelessWidget {
         ? '512×512 · EN'
         : settings.customSize
         ? '${settings.width}×${settings.height}'
-        : tier?.label ?? '${settings.resolution} px';
+        : tier?.localizedLabel(context.l10n) ?? '${settings.resolution} px';
     // O modelo numa linha inteira (o nome não pode virar reticências); formato e modo embaixo.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -88,8 +90,8 @@ class RecipeRow extends StatelessWidget {
           label: modelLabel,
           warning: missing,
           semanticsLabel: missing
-              ? 'Modelo $modelLabel, não baixado. Trocar modelo'
-              : 'Modelo $modelLabel. Trocar modelo',
+              ? context.l10n.modelNotDownloaded(modelLabel)
+              : context.l10n.changeModelLabel(modelLabel),
           onTap: enabled ? onModel : null,
         ),
         const SizedBox(height: LumenSpace.x2),
@@ -105,8 +107,10 @@ class RecipeRow extends StatelessWidget {
                     : aspectIcon(aspect),
                 label: formatText,
                 semanticsLabel: jeveration
-                    ? 'Formato fixo 512 por 512, prompts em inglês. Ver detalhes'
-                    : 'Formato ${formatLabel(settings, sizes)}. Trocar formato',
+                    ? context.l10n.fixedFormatLabel
+                    : context.l10n.changeFormatLabel(
+                        formatLabel(settings, sizes, context.l10n),
+                      ),
                 onTap: enabled ? onFormat : null,
               ),
             ),
@@ -116,9 +120,12 @@ class RecipeRow extends StatelessWidget {
                 child: RecipeChip(
                   expand: true,
                   icon: Icons.speed_rounded,
-                  label: recipe.label,
-                  semanticsLabel:
-                      'Modo ${recipe.label}, ${card?.stepsLabel(settings.steps) ?? '${settings.steps} passos'}. Trocar modo',
+                  label: recipe.localizedLabel(context.l10n),
+                  semanticsLabel: context.l10n.changeModeLabel(
+                    recipe.localizedLabel(context.l10n),
+                    card?.localizedStepsLabel(context.l10n, settings.steps) ??
+                        context.l10n.stepCount(settings.steps),
+                  ),
                   onTap: enabled ? onRecipe : null,
                 ),
               ),
@@ -181,8 +188,8 @@ class CreateActionBar extends StatelessWidget {
           children: [
             Tooltip(
               message: seedLocked
-                  ? 'Semente fixa $seed'
-                  : 'Semente sorteada a cada imagem',
+                  ? context.l10n.fixedSeedValue(seed)
+                  : context.l10n.randomSeedEachImage,
               child: Material(
                 color: seedLocked
                     ? scheme.secondaryContainer
@@ -194,8 +201,8 @@ class CreateActionBar extends StatelessWidget {
                   child: Semantics(
                     button: true,
                     label: seedLocked
-                        ? 'Semente fixa $seed. Mudar'
-                        : 'Semente: sortear. Mudar',
+                        ? context.l10n.changeFixedSeed(seed)
+                        : context.l10n.changeRandomSeed,
                     excludeSemantics: true,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
@@ -346,38 +353,41 @@ class ResultActions extends StatelessWidget {
     if (animated) {
       return Row(
         children: [
-          action(Icons.gif_box_outlined, 'Outro efeito', onEdit),
-          action(Icons.ios_share_rounded, 'Compartilhar', onShare),
-          action(Icons.save_alt_rounded, 'Exportar', onExport),
-          action(Icons.info_outline_rounded, 'Detalhes', onDetails),
+          action(Icons.gif_box_outlined, context.l10n.anotherEffect, onEdit),
+          action(Icons.ios_share_rounded, context.l10n.share, onShare),
+          action(Icons.save_alt_rounded, context.l10n.export, onExport),
+          action(Icons.info_outline_rounded, context.l10n.details, onDetails),
         ],
       );
     }
     return Row(
       children: [
-        action(Icons.auto_fix_high_rounded, 'Editar', onEdit),
-        action(Icons.shuffle_rounded, 'Variação', onVariation),
-        action(Icons.ios_share_rounded, 'Compartilhar', onShare),
+        action(Icons.auto_fix_high_rounded, context.l10n.edit, onEdit),
+        action(Icons.shuffle_rounded, context.l10n.variation, onVariation),
+        action(Icons.ios_share_rounded, context.l10n.share, onShare),
         Expanded(
           child: PopupMenuButton<String>(
-            tooltip: 'Mais ações',
+            tooltip: context.l10n.moreActions,
             onSelected: (value) => switch (value) {
               'reference' => onUseAsReference(),
               'share' => onShare(),
               'export' => onExport(),
               _ => onDetails(),
             },
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'reference',
-                child: Text('Editar com o Jeveration'),
+                child: Text(context.l10n.editWithJeveration),
               ),
-              PopupMenuItem(value: 'share', child: Text('Compartilhar')),
+              PopupMenuItem(value: 'share', child: Text(context.l10n.share)),
               PopupMenuItem(
                 value: 'export',
-                child: Text('Exportar para Fotos'),
+                child: Text(context.l10n.exportToPhotos),
               ),
-              PopupMenuItem(value: 'details', child: Text('Detalhes e tempos')),
+              PopupMenuItem(
+                value: 'details',
+                child: Text(context.l10n.detailsAndTimings),
+              ),
             ],
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: LumenSpace.x2),
@@ -386,7 +396,10 @@ class ResultActions extends StatelessWidget {
                 children: [
                   const Icon(Icons.more_horiz_rounded, size: 22),
                   const SizedBox(height: 2),
-                  Text('Mais', style: Theme.of(context).textTheme.labelMedium),
+                  Text(
+                    context.l10n.more,
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
                 ],
               ),
             ),
@@ -426,7 +439,7 @@ class SessionStrip extends StatelessWidget {
           return Semantics(
             button: true,
             selected: selected,
-            label: 'Resultado ${images.length - index} desta sessão',
+            label: context.l10n.sessionResult(images.length - index),
             child: GestureDetector(
               onTap: () => onSelect(image),
               child: Container(

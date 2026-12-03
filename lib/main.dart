@@ -24,6 +24,8 @@ import 'features/settings/settings_screen.dart';
 import 'theme/app_theme.dart';
 import 'widgets/lumen_logo.dart';
 import 'widgets/startup_reveal.dart';
+import 'l10n/domain_copy.dart';
+import 'l10n/localization.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -93,6 +95,23 @@ class StudioScope extends InheritedNotifier<GenerationController> {
   }
 }
 
+class LanguageScope extends InheritedWidget {
+  const LanguageScope({
+    super.key,
+    required this.language,
+    required this.onChanged,
+    required super.child,
+  });
+  final String language;
+  final ValueChanged<String> onChanged;
+  static LanguageScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LanguageScope>();
+  static LanguageScope of(BuildContext context) => maybeOf(context)!;
+  @override
+  bool updateShouldNotify(LanguageScope oldWidget) =>
+      language != oldWidget.language;
+}
+
 class EdgeJevificationApp extends StatefulWidget {
   const EdgeJevificationApp({super.key, this.store});
 
@@ -106,6 +125,16 @@ class EdgeJevificationApp extends StatefulWidget {
 class _EdgeJevificationAppState extends State<EdgeJevificationApp> {
   /// A home terminou de montar o inventário inicial. A abertura fica no ar até aqui (com teto).
   bool _ready = false;
+  late String _language = AppLocalizations.supportedLocales
+      .map((locale) => locale.languageCode)
+      .firstWhere((code) => code == widget.store?.language, orElse: () => 'pt');
+
+  void _setLanguage(String language) {
+    if (_language == language) return;
+    setState(() => _language = language);
+    _controller.store.saveLanguage(language);
+    unawaited(_controller.store.flush());
+  }
 
   /// A geração e o catálogo valem para o app inteiro: moram acima do Navigator.
   late final GenerationController _controller = GenerationController(
@@ -130,13 +159,20 @@ class _EdgeJevificationAppState extends State<EdgeJevificationApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Edge Jevification',
     debugShowCheckedModeBanner: false,
+    locale: Locale(_language),
+    supportedLocales: AppLocalizations.supportedLocales,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
     theme: buildLumenTheme(),
     // Texto grande do sistema vale até 1,35: acima disso os controles de 48 dp deixam de caber.
     builder: (context, child) => MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.35,
-      child: StudioScope(
-        controller: _controller,
-        child: CatalogScope(controller: _catalog, child: child!),
+      child: LanguageScope(
+        language: _language,
+        onChanged: _setLanguage,
+        child: StudioScope(
+          controller: _controller,
+          child: CatalogScope(controller: _catalog, child: child!),
+        ),
       ),
     ),
     home: StartupReveal(
@@ -242,7 +278,7 @@ class _StudioShellState extends State<StudioShell> {
   /// "Editar" de qualquer lugar (resultado de Criar, Galeria): a imagem vira a foto da aba Editar.
   void _openEditor(ImageSourceRef source) {
     if (source.kind == 'file' && !File(source.value).existsSync()) {
-      _toast('A imagem não está mais no aparelho.');
+      _toast(context.l10n.imageMissing);
       return;
     }
     _draft.setPhotos([source], mode: PhotoMode.edit);
@@ -268,8 +304,12 @@ class _StudioShellState extends State<StudioShell> {
       setState(() => _index = 1);
       _toast(
         _draft.hasPhoto
-            ? 'Efeito ${effect.label} escolhido em Editar. Toque em Animar, ou troque a foto.'
-            : 'Efeito ${effect.label} escolhido em Editar. Escolha a foto e toque em Animar.',
+            ? context.l10n.effectSelectedWithPhoto(
+                effect.localizedLabel(context.l10n),
+              )
+            : context.l10n.effectSelectedWithoutPhoto(
+                effect.localizedLabel(context.l10n),
+              ),
       );
       return;
     }
@@ -281,10 +321,10 @@ class _StudioShellState extends State<StudioShell> {
     setState(() => _index = 0);
     _toast(
       item.photoMode != null
-          ? 'Descrição pronta. Escolha de novo a foto da edição.'
+          ? context.l10n.promptReadyPickPhoto
           : keepSeed
-          ? 'Mesma descrição e semente. É só gerar.'
-          : 'Mesma descrição, outra semente. É só gerar.',
+          ? context.l10n.samePromptAndSeed
+          : context.l10n.samePromptNewSeed,
     );
   }
 
@@ -380,26 +420,26 @@ class _StudioShellState extends State<StudioShell> {
         selectedIndex: index,
         onDestinationSelected: (value) => setState(() => _index = value),
         destinations: [
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.auto_awesome_outlined),
             selectedIcon: Icon(Icons.auto_awesome_rounded),
-            label: 'Criar',
+            label: context.l10n.create,
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.auto_fix_high_outlined),
             selectedIcon: Icon(Icons.auto_fix_high_rounded),
-            label: 'Editar',
+            label: context.l10n.edit,
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.photo_library_outlined),
             selectedIcon: Icon(Icons.photo_library_rounded),
-            label: 'Galeria',
+            label: context.l10n.gallery,
           ),
           if (modelsTab)
-            const NavigationDestination(
+            NavigationDestination(
               icon: Icon(Icons.memory_outlined),
               selectedIcon: Icon(Icons.memory_rounded),
-              label: 'Modelos',
+              label: context.l10n.models,
             ),
         ],
       ),

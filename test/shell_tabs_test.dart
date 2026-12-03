@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:edge_jevification/core/settings_store.dart';
 import 'package:edge_jevification/features/models/model_details_page.dart';
 import 'package:edge_jevification/features/models/models_screen.dart';
 import 'package:edge_jevification/main.dart';
@@ -70,6 +71,46 @@ void main() {
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('troca o idioma com as telas abertas e mantém ao reabrir', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final store = SettingsStore.memory();
+    await tester.pumpWidget(EdgeJevificationApp(store: store));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Idioma do app'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('App language'), findsOneWidget);
+    expect(store.language, 'en');
+
+    await tester.tap(find.text('App language'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Español'));
+    await tester.pumpAndSettle();
+    expect(find.text('Idioma de la aplicación'), findsOneWidget);
+    expect(store.language, 'es');
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(tab('Crear'), findsOneWidget);
+    await tester.tap(tab('Galería'));
+    await tester.pumpAndSettle();
+    expect(find.text('Todavía no hay nada aquí.'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(EdgeJevificationApp(store: store));
+    await tester.pumpAndSettle();
+    expect(tab('Crear'), findsOneWidget);
+    expect(tab('Galería'), findsOneWidget);
+  });
 
   testWidgets('com um modelo só a barra tem Criar, Editar e Galeria', (
     tester,

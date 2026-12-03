@@ -5,6 +5,9 @@ import '../../../core/catalog/catalog_controller.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/studio_widgets.dart';
 import '../create_draft.dart';
+import '../../../core/formatting.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 class PhotoModeRow extends StatelessWidget {
   const PhotoModeRow({
@@ -26,12 +29,12 @@ class PhotoModeRow extends StatelessWidget {
   /// O que o modo faz neste modelo, quando difere do texto padrão.
   final String? summary;
 
-  String get _summary =>
+  String _summary(BuildContext context) =>
       summary ??
       switch (mode) {
-        PhotoMode.edit => 'O modelo lê a foto e segue a sua instrução.',
-        PhotoMode.base => 'A imagem parte da foto; você decide quanto muda.',
-        PhotoMode.combine => 'Duas ou três fotos numa instrução só.',
+        PhotoMode.edit => context.l10n.editPhotoDescription,
+        PhotoMode.base => context.l10n.basePhotoDescription,
+        PhotoMode.combine => context.l10n.combinePhotosDescription,
       };
 
   @override
@@ -43,13 +46,13 @@ class PhotoModeRow extends StatelessWidget {
         : scheme.onSurface;
     final badge = switch (state?.readiness) {
       Readiness.ready => null,
-      Readiness.needsDownload => const StatusPill(
-        label: 'baixar',
+      Readiness.needsDownload => StatusPill(
+        label: context.l10n.downloadStatus,
         color: LumenColors.amber,
         icon: Icons.download_rounded,
       ),
-      Readiness.unavailable => const StatusPill(
-        label: 'indisponível',
+      Readiness.unavailable => StatusPill(
+        label: context.l10n.unavailable,
         color: LumenColors.muted,
       ),
       null => null,
@@ -75,13 +78,13 @@ class PhotoModeRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        mode.label,
+                        mode.localizedLabel(context.l10n),
                         style: text.titleSmall?.copyWith(color: foreground),
                       ),
                       Text(
                         needsMorePhotos
-                            ? 'Adicione outra foto para combinar.'
-                            : _summary,
+                            ? context.l10n.addPhotoToCombine
+                            : _summary(context),
                         style: text.bodySmall,
                       ),
                     ],
@@ -120,16 +123,20 @@ class PhotoStateAction extends StatelessWidget {
             ?.variantFor(target);
         if (variant?.installing ?? false) {
           return NoticeBox(
-            'Baixando: ${(variant!.progress * 100).round()}%. A foto funciona quando terminar.',
+            context.l10n.photoAddonDownloading(
+              (variant!.progress * 100).round(),
+            ),
           );
         }
         final what =
-            state.addOn?.label ?? catalog.selectedCard?.name ?? 'o modelo';
+            state.addOn?.localizedLabel(context.l10n) ??
+            catalog.selectedCard?.name ??
+            context.l10n.theModel;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Falta baixar "$what" neste aparelho.',
+              context.l10n.downloadPhotoDependency(what),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: LumenSpace.x2),
@@ -144,7 +151,12 @@ class PhotoStateAction extends StatelessWidget {
                 }
               },
               icon: const Icon(Icons.download_rounded, size: 20),
-              label: Text(state.downloadLabel('usar foto')),
+              label: Text(
+                context.l10n.downloadFor(
+                  formatBytes(state.bytes),
+                  context.l10n.usePhotoPurpose,
+                ),
+              ),
             ),
           ],
         );
@@ -154,7 +166,7 @@ class PhotoStateAction extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             NoticeBox(
-              state.reason ?? 'Este modelo não usa foto assim.',
+              localizedPhotoIssue(context.l10n, state, catalog.selectedCard),
               tone: NoticeTone.warn,
             ),
             if (alternative != null) ...[
@@ -162,7 +174,7 @@ class PhotoStateAction extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: () => catalog.selectCard(alternative.id),
                 icon: const Icon(Icons.swap_horiz_rounded, size: 20),
-                label: Text('Trocar para ${alternative.name}'),
+                label: Text(context.l10n.switchToPhotoModel(alternative.name)),
               ),
             ],
           ],

@@ -9,6 +9,7 @@ import '../../core/formatting.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/studio_widgets.dart';
 import 'image_viewer.dart';
+import '../../l10n/localization.dart';
 
 /// A Galeria: imagens em grade com o título fora da miniatura. Tocar numa imagem abre o
 /// visualizador; segurar abre o menu curto. Tudo fica no aparelho. Os GIFs dos efeitos animados
@@ -56,7 +57,10 @@ class _GalleryScreenState extends State<GalleryScreen> {
     return Scaffold(
       body: Column(
         children: [
-          LumenHeader(title: 'Galeria', subtitle: _subtitle(images.length)),
+          LumenHeader(
+            title: context.l10n.gallery,
+            subtitle: _subtitle(images.length),
+          ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: widget.onRefresh,
@@ -68,9 +72,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
                       hasScrollBody: false,
                       child: EmptyState(
                         icon: Icons.photo_library_outlined,
-                        title: 'Nada por aqui ainda.',
-                        message:
-                            'Gere ou edite uma imagem; tudo o que sair aparece aqui.',
+                        title: context.l10n.emptyGallery,
+                        message: context.l10n.galleryIntro,
                         actions: [
                           FilledButton.icon(
                             onPressed: widget.onCreate,
@@ -78,7 +81,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                               Icons.auto_awesome_rounded,
                               size: 18,
                             ),
-                            label: const Text('Criar'),
+                            label: Text(context.l10n.create),
                           ),
                         ],
                       ),
@@ -158,8 +161,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
   }
 
   String _subtitle(int images) => images == 0
-      ? 'Tudo fica no aparelho.'
-      : '$images ${images == 1 ? 'imagem' : 'imagens'} · tudo fica no aparelho';
+      ? context.l10n.everythingOnDevice
+      : context.l10n.galleryCount(images);
 
   // --- Menus de item ----------------------------------------------------------------------
 
@@ -174,17 +177,17 @@ class _GalleryScreenState extends State<GalleryScreen> {
             children: [
               ListTile(
                 leading: const Icon(Icons.save_alt_rounded),
-                title: const Text('Exportar para Fotos'),
+                title: Text(context.l10n.exportToPhotos),
                 onTap: () => Navigator.pop(sheetContext, _ImageAction.save),
               ),
               ListTile(
                 leading: const Icon(Icons.ios_share_rounded),
-                title: const Text('Compartilhar'),
+                title: Text(context.l10n.share),
                 onTap: () => Navigator.pop(sheetContext, _ImageAction.share),
               ),
               ListTile(
                 leading: const Icon(Icons.info_outline_rounded),
-                title: const Text('Ver detalhes'),
+                title: Text(context.l10n.viewDetails),
                 onTap: () => Navigator.pop(sheetContext, _ImageAction.details),
               ),
               ListTile(
@@ -192,7 +195,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                   Icons.delete_outline_rounded,
                   color: LumenColors.coral,
                 ),
-                title: const Text('Excluir imagem'),
+                title: Text(context.l10n.deleteImage),
                 onTap: () => Navigator.pop(sheetContext, _ImageAction.delete),
               ),
               const SizedBox(height: LumenSpace.x2),
@@ -224,15 +227,15 @@ class _GalleryScreenState extends State<GalleryScreen> {
         SnackBar(
           content: Text(
             uri == null
-                ? 'Não foi possível salvar.'
-                : 'Salvo em Imagens › EdgeJevification.',
+                ? context.l10n.couldNotSave
+                : context.l10n.savedToPhotos,
           ),
         ),
       );
     } on PlatformException catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message ?? 'Falha ao salvar.')),
+        SnackBar(content: Text(error.message ?? context.l10n.saveFailed)),
       );
     }
   }
@@ -243,28 +246,27 @@ class _GalleryScreenState extends State<GalleryScreen> {
     } on PlatformException catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message ?? 'Falha ao compartilhar.')),
+        SnackBar(content: Text(error.message ?? context.l10n.sharingFailed)),
       );
     }
   }
 
   Future<bool> _confirmDelete(BuildContext context, GalleryItem item) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Excluir imagem?'),
-        content: const Text(
-          'Esta imagem será removida do armazenamento privado do aplicativo.',
-        ),
+        title: Text(context.l10n.deleteImageQuestion),
+        content: Text(context.l10n.deleteImageExplanation),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton.tonalIcon(
             onPressed: () => Navigator.pop(dialogContext, true),
             icon: const Icon(Icons.delete_outline_rounded, size: 18),
-            label: const Text('Excluir'),
+            label: Text(context.l10n.delete),
             style: FilledButton.styleFrom(foregroundColor: LumenColors.coral),
           ),
         ],
@@ -278,39 +280,40 @@ class _GalleryScreenState extends State<GalleryScreen> {
       if (deleted) {
         await widget.onRefresh();
         messenger.showSnackBar(
-          const SnackBar(content: Text('Imagem excluída da galeria.')),
+          SnackBar(content: Text(l10n.deletedFromGallery)),
         );
       } else {
         messenger.showSnackBar(
-          const SnackBar(content: Text('Não foi possível excluir a imagem.')),
+          SnackBar(content: Text(l10n.couldNotDeleteImage)),
         );
       }
       return deleted;
     } on PlatformException catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(error.message ?? 'Falha ao excluir a imagem.')),
+        SnackBar(content: Text(error.message ?? l10n.deleteImageFailed)),
       );
       return false;
     }
   }
 
   Future<void> _showDetails(BuildContext context, GalleryItem item) async {
+    final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final hasPrompt = item.prompt?.trim().isNotEmpty == true;
     // Um GIF não vem de uma descrição nem de uma semente: o texto é o nome do efeito.
     final animated = item.isAnimated;
     final details = <(String, String)>[
-      if (item.title != null) ('Sessão', item.title!),
+      if (item.title != null) (context.l10n.session, item.title!),
       if (item.operations.isNotEmpty)
-        ('Operações', item.operations.join(' → ')),
-      if (item.modelName != null) ('Modelo', item.modelName!),
+        (context.l10n.operations, item.operations.join(' → ')),
+      if (item.modelName != null) (context.l10n.model, item.modelName!),
       if (item.width != null && item.height != null)
-        ('Resolução', '${item.width}×${item.height}'),
-      if (animated) ('Formato', 'GIF em laço'),
+        (context.l10n.resolution, '${item.width}×${item.height}'),
+      if (animated) (context.l10n.format, context.l10n.loopingGif),
       if (item.elapsedMs != null)
-        ('Tempo de geração', formatDuration(item.elapsedMs!)),
-      if (item.seed != null && !animated) ('Seed', '${item.seed}'),
-      if (item.backend != null) ('Processamento', item.backend!),
+        (context.l10n.generationTime, formatDuration(item.elapsedMs!)),
+      if (item.seed != null && !animated) (context.l10n.seed, '${item.seed}'),
+      if (item.backend != null) (context.l10n.processing, item.backend!),
     ];
     await showModalBottomSheet<void>(
       context: context,
@@ -335,13 +338,13 @@ class _GalleryScreenState extends State<GalleryScreen> {
                     Expanded(
                       child: Text(
                         animated
-                            ? 'Detalhes da animação'
-                            : 'Detalhes da imagem',
+                            ? context.l10n.animationDetails
+                            : context.l10n.imageDetails,
                         style: Theme.of(sheet).textTheme.titleMedium,
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Fechar',
+                      tooltip: context.l10n.close,
                       onPressed: () => Navigator.pop(sheet),
                       icon: const Icon(Icons.close_rounded),
                     ),
@@ -362,7 +365,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                             child: Image.file(
                               File(item.path),
                               fit: BoxFit.contain,
-                              semanticLabel: 'Prévia da imagem',
+                              semanticLabel: context.l10n.imagePreview,
                               errorBuilder: (_, __, ___) => const ColoredBox(
                                 color: LumenColors.raised,
                                 child: Center(
@@ -375,7 +378,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
                         const SizedBox(height: LumenSpace.x3),
                         if (hasPrompt) ...[
                           Text(
-                            animated ? 'Efeito' : 'Prompt',
+                            animated
+                                ? context.l10n.effect
+                                : context.l10n.prompt,
                             style: Theme.of(sheet).textTheme.labelLarge,
                           ),
                           const SizedBox(height: LumenSpace.x1),
@@ -425,7 +430,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                   Icons.replay_rounded,
                                   size: 18,
                                 ),
-                                label: const Text('Recriar'),
+                                label: Text(context.l10n.recreate),
                               )
                             else
                               FilledButton.tonalIcon(
@@ -437,7 +442,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                   Icons.auto_fix_high_rounded,
                                   size: 18,
                                 ),
-                                label: const Text('Editar'),
+                                label: Text(context.l10n.edit),
                               ),
                             if (hasPrompt && !animated)
                               OutlinedButton.icon(
@@ -446,13 +451,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                     ClipboardData(text: item.prompt!),
                                   );
                                   messenger.showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Prompt copiado.'),
-                                    ),
+                                    SnackBar(content: Text(l10n.promptCopied)),
                                   );
                                 },
                                 icon: const Icon(Icons.copy_rounded, size: 18),
-                                label: const Text('Copiar prompt'),
+                                label: Text(context.l10n.copyPrompt),
                               ),
                             OutlinedButton.icon(
                               onPressed: () async {
@@ -465,8 +468,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                     SnackBar(
                                       content: Text(
                                         uri == null
-                                            ? 'Não foi possível salvar.'
-                                            : 'Salvo em Imagens › EdgeJevification.',
+                                            ? l10n.couldNotSave
+                                            : l10n.savedToPhotos,
                                       ),
                                     ),
                                   );
@@ -474,7 +477,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                   messenger.showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        error.message ?? 'Falha ao salvar.',
+                                        error.message ?? l10n.saveFailed,
                                       ),
                                     ),
                                   );
@@ -484,7 +487,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                 Icons.save_alt_rounded,
                                 size: 18,
                               ),
-                              label: const Text('Salvar'),
+                              label: Text(context.l10n.save),
                             ),
                             OutlinedButton.icon(
                               onPressed: () => AiHostEditing.shareImage(
@@ -495,7 +498,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                 Icons.ios_share_rounded,
                                 size: 18,
                               ),
-                              label: const Text('Compartilhar'),
+                              label: Text(context.l10n.share),
                             ),
                             OutlinedButton.icon(
                               onPressed: () async {
@@ -512,7 +515,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                 size: 18,
                                 color: LumenColors.coral,
                               ),
-                              label: const Text('Excluir'),
+                              label: Text(context.l10n.delete),
                             ),
                           ],
                         ),
@@ -573,13 +576,13 @@ class _GalleryTile extends StatelessWidget {
         : item.prompt?.trim().isNotEmpty == true
         ? item.prompt!.trim()
         : animated
-        ? 'Animação'
-        : (edited ? 'Edição' : 'Imagem gerada');
+        ? context.l10n.animation
+        : (edited ? context.l10n.imageEdit : context.l10n.generatedImage);
     final meta = [
       if (animated)
-        'Animação'
+        context.l10n.animation
       else if (edited)
-        item.operations.isEmpty ? 'Edição' : item.operations.last
+        item.operations.isEmpty ? context.l10n.imageEdit : item.operations.last
       else if (item.modelName != null)
         item.modelName!,
       if (item.width != null) '${item.width}×${item.height}',
@@ -588,7 +591,7 @@ class _GalleryTile extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width / 2;
     return Semantics(
       button: true,
-      label: 'Abrir $label; segure para mais opções',
+      label: context.l10n.openGalleryItem(label),
       excludeSemantics: true,
       child: InkWell(
         borderRadius: LumenRadius.mdAll,
@@ -627,12 +630,12 @@ class _GalleryTile extends StatelessWidget {
                         ),
                       )
                     else if (edited)
-                      const Positioned(
+                      Positioned(
                         top: LumenSpace.x2,
                         right: LumenSpace.x2,
                         // Sólida: sobre uma foto clara a versão translúcida sumia.
                         child: StatusPill(
-                          label: 'EDIÇÃO',
+                          label: context.l10n.editBadge,
                           color: LumenColors.cyan,
                           solid: true,
                         ),

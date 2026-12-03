@@ -6,6 +6,7 @@ import '../../core/generation_controller.dart';
 import '../../widgets/studio_widgets.dart';
 import 'create_draft.dart';
 import 'image/image_create_pane.dart';
+import '../../l10n/localization.dart';
 
 /// A aba Criar: descrição, a passada do Jeveration ao vivo e a imagem pronta.
 class CreateScreen extends StatefulWidget {
@@ -52,11 +53,11 @@ class _CreateScreenState extends State<CreateScreen> {
       body: Column(
         children: [
           LumenHeader(
-            title: 'Criar',
+            title: context.l10n.create,
             action: widget.onOpenSettings == null
                 ? null
                 : IconButton(
-                    tooltip: 'Ajustes',
+                    tooltip: context.l10n.settings,
                     onPressed: widget.onOpenSettings,
                     icon: const Icon(Icons.settings_outlined),
                   ),

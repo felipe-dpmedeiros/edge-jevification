@@ -12,6 +12,7 @@ import '../../../design/motion/spring_value.dart';
 import '../../../theme/app_theme.dart';
 import 'jev_words.dart';
 import 'run_format.dart';
+import '../../../l10n/localization.dart';
 
 /// Transições por evento do Jeveration. Curvas de duração fixa, e não molas: uma mola "de 250 ms"
 /// só assenta na tolerância depois de ~500 ms, e com uma camada a cada ~190 ms ela nunca pararia
@@ -350,7 +351,7 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
     bool revised = false,
   }) {
     const pad = LumenSpace.x3;
-    final words = JevWords(_session);
+    final words = JevWords(_session, context.l10n);
     final columns = grid?.width ?? words.columns;
     final rows = grid?.height ?? words.rows;
     final aspect = columns / rows;
@@ -373,10 +374,8 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
     final caption = switch (mode) {
       JevMosaicMode.activity => words.layersCaption,
       JevMosaicMode.confidence when revising =>
-        'Revisão: o modelo mantém a metade dos códigos de que tinha mais certeza, pensa de novo '
-            'e decide a outra metade outra vez.',
-      JevMosaicMode.confidence when revised =>
-        'Os 128 códigos depois da revisão. Brilho: a confiança em cada um.',
+        context.l10n.revisionExplanation,
+      JevMosaicMode.confidence when revised => context.l10n.revisedCodes,
       JevMosaicMode.confidence => words.codesCaption,
       JevMosaicMode.placeholder => words.waitingCaption,
     };
@@ -450,16 +449,26 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
     final headDone = session.jevStage(JevStageId.head).done;
     // No "Refinado", entre a primeira escolha e a revisão o backbone pensa de novo.
     final revising = live && session.jevRevising;
-    final words = JevWords(session);
+    final words = JevWords(session, context.l10n);
     final left = switch (moment) {
       JevLayerMoment(:final snapshot) =>
-        '${live ? 'PENSANDO · ' : ''}camada ${snapshot.layer}/${session.jevBackboneLayers}'
+        context.l10n
+            .layerTag(
+              live ? words.l10n.thinkingTagPrefix : '',
+              snapshot.layer,
+              session.jevBackboneLayers,
+            )
             .toUpperCase(),
-      JevCodesMoment() when revising => 'REVENDO · ${session.jevPass}ª PASSADA',
+      JevCodesMoment() when revising => context.l10n.reviewPassTag(
+        session.jevPass,
+      ),
       JevCodesMoment(:final grid, :final pass) =>
         live && !headDone
             ? words.deciding
-            : words.decided(grid, name: jevCodesName(session, pass)),
+            : words.decided(
+                grid,
+                name: jevCodesName(session, pass, context.l10n),
+              ),
       JevFrameMoment(:final snapshot) =>
         live && done
             ? words.finished(
@@ -491,10 +500,10 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
             child: _StageTag(left, dot: color),
           ),
         if (session.simulated)
-          const Positioned(
+          Positioned(
             right: LumenSpace.x2,
             top: LumenSpace.x2,
-            child: _StageTag('SIMULAÇÃO'),
+            child: _StageTag(context.l10n.simulation),
           ),
       ],
     );
@@ -503,8 +512,16 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
 
 /// Como a tela chama os códigos de uma passada: "CÓDIGOS" quando a geração tem uma só; no
 /// "Refinado", "1ª ESCOLHA" e "REVISÃO".
-String jevCodesName(RunSession session, int pass) =>
-    session.jevPasses < 2 ? 'CÓDIGOS' : (pass < 2 ? '1ª ESCOLHA' : 'REVISÃO');
+String jevCodesName(
+  RunSession session,
+  int pass, [
+  AppLocalizations? translations,
+]) {
+  final l10n = translations ?? portugueseCopy;
+  return session.jevPasses < 2
+      ? l10n.codesTag
+      : (pass < 2 ? l10n.firstPickTag : l10n.revisionTag);
+}
 
 /// Como o mosaico lê os valores de cada célula: mudança (camadas), confiança (códigos) ou nada.
 enum JevMosaicMode { activity, confidence, placeholder }
@@ -806,14 +823,14 @@ class _JevLayerRailState extends State<JevLayerRail>
     final session = widget.session;
     final viewing = widget.position.value;
     final text = Theme.of(context).textTheme;
-    final label = _status(session, viewing);
-    final words = JevWords(session);
+    final label = _status(context, session, viewing);
+    final words = JevWords(session, context.l10n);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
-          label: 'Trilha da passada, $label',
+          label: context.l10n.runTimeline(label),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
@@ -852,11 +869,17 @@ class _JevLayerRailState extends State<JevLayerRail>
                       children: [
                         Positioned(
                           left: 0,
-                          child: _SegmentLabel('PENSAR', _thinkColor),
+                          child: _SegmentLabel(
+                            context.l10n.thinkTag,
+                            _thinkColor,
+                          ),
                         ),
                         Positioned(
                           right: width - layout.headRight,
-                          child: _SegmentLabel('DECIDIR', _decideColor),
+                          child: _SegmentLabel(
+                            context.l10n.decideTag,
+                            _decideColor,
+                          ),
                         ),
                         Positioned(
                           left: layout.decodeLeft,
@@ -875,7 +898,7 @@ class _JevLayerRailState extends State<JevLayerRail>
           children: [
             Expanded(
               child: Text(
-                _legend(session, viewing),
+                _legend(context, session, viewing),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: text.labelSmall?.copyWith(
@@ -894,7 +917,9 @@ class _JevLayerRailState extends State<JevLayerRail>
                 child: Padding(
                   padding: const EdgeInsets.only(left: LumenSpace.x2),
                   child: Text(
-                    session.isRunning ? 'voltar ao vivo' : 'voltar ao fim',
+                    session.isRunning
+                        ? context.l10n.backToLive
+                        : context.l10n.backToEnd,
                     style: text.labelSmall?.copyWith(
                       color: LumenColors.acid,
                       letterSpacing: 0.2,
@@ -917,21 +942,30 @@ class _JevLayerRailState extends State<JevLayerRail>
     );
   }
 
-  static String _status(RunSession session, int? viewing) {
-    final words = JevWords(session);
+  static String _status(
+    BuildContext context,
+    RunSession session,
+    int? viewing,
+  ) {
+    final words = JevWords(session, context.l10n);
     if (viewing != null) {
       return switch (session.jevMomentAt(viewing)) {
-        JevLayerMoment(:final snapshot) =>
-          'revendo a camada ${snapshot.layer} de ${session.jevBackboneLayers}',
+        JevLayerMoment(:final snapshot) => context.l10n.reviewLayer(
+          snapshot.layer,
+          session.jevBackboneLayers,
+        ),
         JevCodesMoment(:final pass) =>
           words.animated || session.jevPasses < 2
               ? words.reviewingCodes
-              : 'revendo a $passª escolha',
+              : context.l10n.reviewPick(pass),
         // No GIF, o número do quadro no laço inteiro (o motor manda um a cada décimo).
         JevFrameMoment(:final index, :final snapshot) =>
           words.animated
-              ? 'revendo o quadro ${snapshot.layer} de ${session.jevDecoderLayers}'
-              : 'revendo o quadro $index de ${session.jevFrameSlots}',
+              ? context.l10n.reviewFrame(
+                  snapshot.layer,
+                  session.jevDecoderLayers,
+                )
+              : context.l10n.reviewFrameIndex(index, session.jevFrameSlots),
         null => '',
       };
     }
@@ -945,46 +979,62 @@ class _JevLayerRailState extends State<JevLayerRail>
       return session.status == RunStatus.done
           ? [
               session.jevCodesByPass.length > 1
-                  ? '${session.jevCodesByPass.length} passadas'
+                  ? context.l10n.passCount(session.jevCodesByPass.length)
                   : words.layersDone(session.jevBackboneLayers),
-              '$frames quadros',
+              context.l10n.frameCount(frames),
             ].join(' · ')
-          : '${session.jevLayers.length} de ${session.jevBackboneLayers} camadas';
+          : context.l10n.layerCountProgress(
+              session.jevLayers.length,
+              session.jevBackboneLayers,
+            );
     }
     if (session.jevRevising) {
       // A passada de revisão não manda camadas: o que há para dizer é que o modelo pensa de novo
       // (a etiqueta do palco diz qual passada é).
       return session.jevCurrentStage == JevStageId.head
-          ? 'escolhendo de novo'
-          : 'pensando de novo';
+          ? context.l10n.choosingAgain
+          : context.l10n.thinkingAgain;
     }
     return switch (session.jevCurrentStage) {
-      null => 'aguardando o modelo',
+      null => context.l10n.waitingForModel,
       JevStageId.text => words.readingStatus,
-      JevStageId.backbone =>
-        'camada ${session.jevLayers.length} de ${session.jevBackboneLayers}',
+      JevStageId.backbone => context.l10n.layerNumber(
+        session.jevLayers.length,
+        session.jevBackboneLayers,
+      ),
       JevStageId.head => words.decidingStatus,
       JevStageId.decode when words.animated =>
         session.jevFrames.isEmpty
-            ? 'animando'
-            : 'quadro ${session.jevFrames.last.layer} de ${session.jevDecoderLayers}',
-      JevStageId.decode =>
-        'quadro ${session.jevFrames.length} de ${session.jevFrameSlots}',
+            ? context.l10n.animatingLower
+            : context.l10n.lastFrameNumber(
+                session.jevFrames.last.layer,
+                session.jevDecoderLayers,
+              ),
+      JevStageId.decode => context.l10n.frameNumber(
+        session.jevFrames.length,
+        session.jevFrameSlots,
+      ),
     };
   }
 
   /// O que a marca sob o dedo diz, ou a legenda das alturas.
-  static String _legend(RunSession session, int? viewing) {
-    final words = JevWords(session);
+  static String _legend(
+    BuildContext context,
+    RunSession session,
+    int? viewing,
+  ) {
+    final words = JevWords(session, context.l10n);
     if (viewing != null) {
       return switch (session.jevMomentAt(viewing)) {
-        JevLayerMoment(:final snapshot) =>
-          '${formatSeconds(snapshot.seconds * 1000)} · mudou ${(snapshot.grid.meanValue * 100).round()}%',
+        JevLayerMoment(:final snapshot) => context.l10n.frameChange(
+          formatSeconds(snapshot.seconds * 1000),
+          (snapshot.grid.meanValue * 100).round(),
+        ),
         JevCodesMoment(:final grid, :final pass) => [
           words.codesLegend(grid),
           // A revisão: quantos dos códigos da primeira escolha ela trocou.
           if (session.jevChangedIn(pass) case final int changed)
-            'trocou $changed de ${grid.cells}',
+            context.l10n.codesChanged(changed, grid.cells),
         ].join(' · '),
         JevFrameMoment(:final snapshot) =>
           '${formatSeconds(snapshot.seconds * 1000)} · ${words.frameLegend(snapshot.layer, session.jevDecoderLayers)}',
@@ -1184,7 +1234,7 @@ class JevStageTimeline extends StatelessWidget {
         session.statusChanged,
       ]),
       builder: (context, _) {
-        final parts = _parts(session);
+        final parts = _parts(context, session);
         final summary = session.status == RunStatus.done;
         return AnimatedSwitcher(
           duration: reduceMotionOf(context)
@@ -1208,11 +1258,11 @@ class JevStageTimeline extends StatelessWidget {
     );
   }
 
-  static List<_Part> _parts(RunSession session) {
+  static List<_Part> _parts(BuildContext context, RunSession session) {
     final load = session.stage(RunStageId.load);
     final save = session.stage(RunStageId.save);
     final current = session.jevCurrentStage;
-    final words = JevWords(session);
+    final words = JevWords(session, context.l10n);
     _Part jev(JevStageId id, String label, Color color) {
       final span = session.jevStage(id);
       final seconds = span.seconds;
@@ -1230,7 +1280,7 @@ class JevStageTimeline extends StatelessWidget {
     final saveMs = save.durationMs;
     return [
       _Part(
-        'Carregar',
+        context.l10n.load,
         LumenColors.faint,
         ms: loadMs,
         started: load.started,
@@ -1238,11 +1288,11 @@ class JevStageTimeline extends StatelessWidget {
         active: current == null && session.isRunning,
       ),
       jev(JevStageId.text, words.textStage, LumenColors.cyan),
-      jev(JevStageId.backbone, 'Pensar', _thinkColor),
-      jev(JevStageId.head, 'Decidir', _decideColor),
+      jev(JevStageId.backbone, context.l10n.think, _thinkColor),
+      jev(JevStageId.head, context.l10n.decide, _decideColor),
       jev(JevStageId.decode, words.paintStage, _paintColor),
       _Part(
-        'Salvar',
+        context.l10n.save,
         LumenColors.muted,
         ms: saveMs,
         started: save.started,
@@ -1411,7 +1461,7 @@ class JevReadings extends StatelessWidget {
         session.statusChanged,
       ]),
       builder: (context, _) {
-        final readings = _readings(session);
+        final readings = _readings(context, session);
         return LayoutBuilder(
           builder: (context, constraints) {
             final columns = constraints.maxWidth >= 300 ? 3 : 2;
@@ -1436,7 +1486,10 @@ class JevReadings extends StatelessWidget {
     );
   }
 
-  static List<(String, String)> _readings(RunSession session) {
+  static List<(String, String)> _readings(
+    BuildContext context,
+    RunSession session,
+  ) {
     final telemetry = session.lastTelemetry;
     final cpuTotal = telemetry?.cpuCoresTotal ?? 0;
     final byPass = session.jevCodesByPass;
@@ -1449,7 +1502,7 @@ class JevReadings extends StatelessWidget {
           ].join(' → ');
     // Num efeito animado não há confiança (a leitura densa é contínua): no lugar dela, as
     // consultas ao vivo e os quadros do GIF no fim.
-    final words = JevWords(session);
+    final words = JevWords(session, context.l10n);
     if (session.status == RunStatus.done) {
       // Os mesmos números da legenda das etapas logo acima: pensar é o backbone, sem a cabeça.
       final think = session.jevStage(JevStageId.backbone).seconds;
@@ -1463,20 +1516,23 @@ class JevReadings extends StatelessWidget {
               ? '—'
               : formatSeconds(session.result!.elapsedMs),
         ),
-        ('pensar', think == null ? '—' : formatSeconds(think * 1000)),
+        (
+          context.l10n.thinkLower,
+          think == null ? '—' : formatSeconds(think * 1000),
+        ),
         (words.paintReading, paint == null ? '—' : formatSeconds(paint * 1000)),
         if (words.animated)
-          ('quadros', '${session.jevDecoderLayers}')
+          (context.l10n.framesLower, '${session.jevDecoderLayers}')
         else
-          ('confiança', confidence),
+          (context.l10n.confidenceLower, confidence),
         (
-          'pico de CPU',
+          context.l10n.cpuPeak,
           cpuTotal > 0
               ? '${formatDecimal(telemetry!.cpuPeakCores)}/$cpuTotal'
               : '—',
         ),
         (
-          used != null ? 'RAM usada' : 'pico do motor',
+          used != null ? context.l10n.ramUsed : context.l10n.enginePeak,
           used != null
               ? formatMegabytes(used)
               : (peak > 0 ? formatMegabytes(peak) : '—'),
@@ -1484,24 +1540,27 @@ class JevReadings extends StatelessWidget {
       ];
     }
     return [
-      ('camada', '${session.jevLayers.length}/${session.jevBackboneLayers}'),
+      (
+        context.l10n.layer,
+        '${session.jevLayers.length}/${session.jevBackboneLayers}',
+      ),
       // Com mais de uma passada, em qual ela está vale mais que o quanto a última camada mudou.
       if (session.jevPasses > 1)
         (
-          'passada',
+          context.l10n.pass,
           '${session.jevPass.clamp(1, session.jevPasses)}/${session.jevPasses}',
         )
       else
         (
-          'mudança',
+          context.l10n.change,
           lastLayer == null
               ? '—'
               : '${(lastLayer.grid.meanValue * 100).round()}%',
         ),
       if (words.animated)
-        ('consultas', '${words.columns * words.rows}')
+        (context.l10n.queries, '${words.columns * words.rows}')
       else
-        ('confiança', confidence),
+        (context.l10n.confidenceLower, confidence),
       (
         words.framesLabel,
         '${session.jevFrames.length}/${session.jevFrameSlots}',
@@ -1511,7 +1570,7 @@ class JevReadings extends StatelessWidget {
         cpuTotal > 0 ? '${formatDecimal(telemetry!.cpuCores)}/$cpuTotal' : '—',
       ),
       (
-        'RAM livre',
+        context.l10n.freeRam,
         (telemetry?.memoryAvailableMb ?? 0) > 0
             ? formatMegabytes(telemetry!.memoryAvailableMb)
             : '—',
@@ -1632,16 +1691,15 @@ class _Waiting extends StatelessWidget {
             const SizedBox(height: LumenSpace.x2),
             Text(
               session.isRunning
-                  ? 'Carregando o modelo'
-                  : 'Sem dados da passada',
+                  ? context.l10n.loadingModel
+                  : context.l10n.noRunData,
               style: text.bodySmall,
             ),
             const SizedBox(height: LumenSpace.x1),
             Text(
               session.jevPasses > 1
-                  ? 'Duas passadas: 32 camadas pensam, a cabeça escolhe 128 códigos, o modelo '
-                        'revê os de menor confiança, 24 camadas pintam.'
-                  : JevWords(session).outline,
+                  ? context.l10n.twoPassExplanation
+                  : JevWords(session, context.l10n).outline,
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(color: LumenColors.faint),
             ),
@@ -1669,7 +1727,7 @@ class _Converting extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Preparando os pesos na primeira vez', style: text.bodyMedium),
+            Text(context.l10n.preparingWeights, style: text.bodyMedium),
             const SizedBox(height: LumenSpace.x1),
             Text(
               '${event.file} · $percent%',
@@ -1697,7 +1755,7 @@ class _Converting extends StatelessWidget {
             ),
             const SizedBox(height: LumenSpace.x2),
             Text(
-              'Só acontece uma vez; as próximas gerações começam direto.',
+              context.l10n.prepareOnce,
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(color: LumenColors.faint),
             ),

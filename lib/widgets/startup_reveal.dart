@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'lumen_logo.dart';
+import '../l10n/localization.dart';
 
 /// O ícone real em SVG abre como um obturador, acende e assenta antes de revelar a home.
 /// A home já está montada por baixo; a saída não recria seu estado.
@@ -341,8 +342,8 @@ class _Scene extends StatelessWidget {
                       opacity: tagline,
                       child: Transform.translate(
                         offset: Offset(0, 8 * (1 - tagline)),
-                        child: const Text(
-                          'criar · editar · tudo no aparelho',
+                        child: Text(
+                          context.l10n.startupTagline,
                           style: TextStyle(
                             decoration: TextDecoration.none,
                             fontSize: 13,

@@ -11,6 +11,8 @@ import '../../theme/app_theme.dart';
 import '../../widgets/studio_widgets.dart';
 import 'catalog_tile.dart';
 import 'model_details_page.dart';
+import '../../l10n/domain_copy.dart';
+import '../../l10n/localization.dart';
 
 /// A aba Modelos como catálogo: o armazenamento no topo, um tipo por vez, cartões compactos com
 /// a ação que cabe (Usar, Baixar, Cancelar) e uma página de detalhes. Desempenho, motor e
@@ -69,11 +71,9 @@ class _ModelsScreenState extends State<ModelsScreen> {
   // --- Ações -------------------------------------------------------------------------------
 
   Future<void> _installCard(CatalogController catalog, ModelCard card) async {
+    final l10n = context.l10n;
     final failure = await catalog.install(card.defaultSelection);
-    _toast(
-      failure ??
-          'Baixando ${card.name}. O progresso aparece aqui e na notificação.',
-    );
+    _toast(failure ?? l10n.modelDownloadNotice(card.name));
   }
 
   void _useCard(CatalogController catalog, ModelCard card) {
@@ -99,26 +99,29 @@ class _ModelsScreenState extends State<ModelsScreen> {
           return Column(
             children: [
               LumenHeader(
-                title: 'Modelos',
-                subtitle:
-                    '${formatBytes(_usedBytes(catalog))} em modelos'
-                    '${free > 0 ? ' · ${formatBytes(free)} livres' : ''}',
+                title: context.l10n.models,
+                subtitle: context.l10n.storageSubtitle(
+                  formatBytes(_usedBytes(catalog)),
+                  free > 0
+                      ? context.l10n.freeStorageSuffix(formatBytes(free))
+                      : '',
+                ),
                 action: PopupMenuButton<String>(
-                  tooltip: 'Mais opções',
+                  tooltip: context.l10n.moreOptions,
                   icon: const Icon(Icons.more_vert_rounded),
                   onSelected: (value) => switch (value) {
                     'refresh' => _refreshAll(),
                     _ => widget.onOpenSettings?.call(),
                   },
                   itemBuilder: (_) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'refresh',
-                      child: Text('Atualizar'),
+                      child: Text(context.l10n.refresh),
                     ),
                     if (widget.onOpenSettings != null)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'settings',
-                        child: Text('Ajustes'),
+                        child: Text(context.l10n.settings),
                       ),
                   ],
                 ),
@@ -164,12 +167,12 @@ class _ModelsScreenState extends State<ModelsScreen> {
         else
           EmptyState(
             icon: Icons.cloud_off_rounded,
-            title: 'O catálogo não respondeu',
-            message: catalog.error ?? 'Tente atualizar em instantes.',
+            title: context.l10n.catalogUnavailable,
+            message: catalog.error ?? context.l10n.catalogRetryHint,
             actions: [
               FilledButton.tonal(
                 onPressed: catalog.refresh,
-                child: const Text('Tentar de novo'),
+                child: Text(context.l10n.tryAgain),
               ),
             ],
           ),
@@ -185,18 +188,18 @@ class _ModelsScreenState extends State<ModelsScreen> {
         NoticeBox(
           catalog.error!,
           tone: NoticeTone.error,
-          actionLabel: 'Tentar de novo',
+          actionLabel: context.l10n.tryAgain,
           onAction: catalog.refresh,
         ),
         const SizedBox(height: 12),
       ],
-      const SectionLabel('No aparelho'),
+      SectionLabel(context.l10n.onDevice),
       const SizedBox(height: 8),
       if (installed.isEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Text(
-            'Nenhum modelo de imagem ainda. Comece pelo recomendado abaixo.',
+            context.l10n.emptyModelCatalog,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
@@ -206,7 +209,7 @@ class _ModelsScreenState extends State<ModelsScreen> {
       ],
       if (others.isNotEmpty) ...[
         const SizedBox(height: 4),
-        const SectionLabel('Para baixar'),
+        SectionLabel(context.l10n.availableToDownload),
         const SizedBox(height: 8),
         for (final card in others) ...[
           _imageTile(catalog, card),
@@ -221,8 +224,8 @@ class _ModelsScreenState extends State<ModelsScreen> {
             icon: const Icon(Icons.science_outlined),
             label: Text(
               hidden == 1
-                  ? '1 experimental escondido · Ajustes'
-                  : '$hidden experimentais escondidos · Ajustes',
+                  ? context.l10n.oneExperimentalHidden
+                  : context.l10n.experimentalHidden(hidden),
             ),
           ),
         ),
@@ -244,40 +247,48 @@ class _ModelsScreenState extends State<ModelsScreen> {
       accent: LumenColors.acid,
       title: card.name,
       meta: [
-        card.role.label,
+        card.role.localizedLabel(context.l10n),
         formatBytes(card.installed ? card.installedBytes : card.downloadBytes),
-        if (card.status == CatalogStatus.experimental) 'experimental',
+        if (card.status == CatalogStatus.experimental)
+          context.l10n.experimentalLower,
       ].join(' · '),
       capabilities: CapabilityIcons(card: card),
       detail: estimate == null
           ? null
-          : '${estimate.measured ? 'Medido aqui' : 'Estimativa'}: ${estimate.short} no formato atual',
+          : context.l10n.currentFormatEstimate(
+              estimate.measured
+                  ? context.l10n.measuredHere
+                  : context.l10n.estimateLabel,
+              estimate.short,
+            ),
       selected: inUse,
       progress: installing ? (variant?.progress ?? 0) : null,
       state: card.installed
-          ? (inUse ? 'Em uso em Criar' : 'No aparelho')
+          ? (inUse ? context.l10n.inUseInCreate : context.l10n.onDevice)
           : installing
-          ? 'Baixando ${((variant?.progress ?? 0) * 100).round()} %'
+          ? context.l10n.modelDownloadPercent(
+              ((variant?.progress ?? 0) * 100).round(),
+            )
           : failed
-          ? 'Falhou: ${download.error}'
+          ? context.l10n.downloadFailure(download.error ?? '')
           : null,
       stateColor: card.installed
           ? LumenColors.acid
           : (installing ? LumenColors.amber : LumenColors.coral),
       action: card.installed
           ? TileAction(
-              'Usar',
+              context.l10n.use,
               () => _useCard(catalog, card),
               icon: Icons.auto_awesome_rounded,
             )
           : installing
           ? TileAction(
-              'Cancelar',
+              context.l10n.cancel,
               catalog.cancelInstall,
               icon: Icons.close_rounded,
             )
           : TileAction(
-              'Baixar ${formatBytes(card.downloadBytes)}',
+              context.l10n.downloadModelSize(formatBytes(card.downloadBytes)),
               download != null ? null : () => _installCard(catalog, card),
               icon: Icons.download_rounded,
             ),
@@ -304,7 +315,7 @@ class _InstalledToggle extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'Só os do aparelho',
+                context.l10n.onDeviceOnly,
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
