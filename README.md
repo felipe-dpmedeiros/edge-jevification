@@ -101,8 +101,11 @@ publishing a release.
 ## Limits
 
 - Prompts in English, one fixed size (512 × 512), one image per pass.
-- *Drawing to image* and *depth to image* expect the drawing or the depth map itself; the annotators that make
-  them from a photo are not ported.
+- *Drawing to image* expects the drawing itself (white lines on black); the annotator that makes one from a
+  photo is not ported.
+- The depth the model reads is at its best indoors and with a subject in front of a background. Outdoors it
+  tends to come out as if the scene were a room (the paper evaluates the dense heads on NYUv2, an indoor
+  dataset), and *Foto 3D*, *Foco* and *depth to image* from a photo inherit that.
 - The vision tower runs through llama.cpp's preprocessing and was not compared tensor by tensor with the
   Hugging Face implementation.
 
