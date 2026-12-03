@@ -7,7 +7,9 @@ Image generation and photo edits that run entirely on an Android phone, with
 image at once, so there are no diffusion steps, just **one forward pass**. On a phone CPU that is about
 11 seconds per image. Nothing leaves the phone: the internet is only used to download the models.
 
-*Em português: veja o [resumo](#em-português) no fim. A interface do app é em português.*
+The app is available in Brazilian Portuguese, English, and Spanish. Switch in **Settings → App language**.
+
+*Em português: veja o [resumo](#em-português) no fim.*
 
 <p align="center"><img src="docs/images/samples.jpg" width="720" alt="Six 512 × 512 images made by the engine: a pine tree on a small island at dawn, a small dragon in a teacup, a pizza in front of a wood oven, a lion at sunset, an old man by a window, a bowl of ramen"></p>
 <p align="center"><sub>Text to image with the engine in this repository: 512 × 512, one pass each.</sub></p>
@@ -126,6 +128,8 @@ Jeveration is the work of its authors; this project only ports it to phones. If 
 ```
 
 ## Em português
+
+A interface está disponível em português do Brasil, inglês e espanhol. Troque em **Ajustes → Idioma do app**.
 
 O Edge Jevification gera imagens e edita fotos no próprio celular Android com o Jeveration: uma passada só,
 sem passos de difusão, cerca de 11 s por imagem na CPU de um celular com quatro núcleos Cortex-A78. A aba
