@@ -7,6 +7,9 @@ Image generation and photo edits that run entirely on an Android phone, with
 image at once, so there are no diffusion steps, just **one forward pass**. On a phone CPU that is about
 11 seconds per image. Nothing leaves the phone: the internet is only used to download the models.
 
+**[Download the APK](https://github.com/felipe-dpmedeiros/edge-jevification/releases/latest)** for arm64 phones with
+Android 11 or newer and 8 GB of RAM or more. The app fetches its models (4.3 GB) the first time you open it.
+
 *Em português: veja o [resumo](#em-português) no fim. A interface do app é em português.*
 
 <p align="center"><img src="docs/images/samples.jpg" width="720" alt="Six 512 × 512 images made by the engine: a pine tree on a small island at dawn, a small dragon in a teacup, a pizza in front of a wood oven, a lion at sunset, an old man by a window, a bowl of ramen"></p>
@@ -49,8 +52,9 @@ image at once, so there are no diffusion steps, just **one forward pass**. On a 
 
 ## Download
 
-Get the APK from the [Releases](https://github.com/felipe-dpmedeiros/edge-jevification/releases/latest) page and
-install it (Android asks you to allow installs from your browser or file manager). The app downloads the models
+Get `edge-jevification-vX.Y.Z-arm64.apk` from the [Releases](https://github.com/felipe-dpmedeiros/edge-jevification/releases/latest)
+page and install it. Android asks you to allow installs from your browser or file manager, and Play Protect may
+offer to scan the app, as it does for any app that does not come from Google Play. The app downloads the models
 from Hugging Face the first time you use it: the Qwen3.5-4B backbone as published, and the Jeveration weights
 converted for ggml from [felipedpm/Jeveration-GGUF](https://huggingface.co/felipedpm/Jeveration-GGUF). Every release is built and signed by this repository's
 [Release workflow](.github/workflows/release.yml); [SECURITY.md](SECURITY.md) shows how to verify an APK and how
