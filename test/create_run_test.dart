@@ -181,7 +181,7 @@ void main() {
       'seed': 42,
       'steps': 1,
       'modelId': jevPack,
-      'model': 'Jeveration · 512 px · uma passada',
+      'model': 'Jeveration · 512 px',
       'loadMs': 700,
       'conditioningMs': 200,
       'samplingMs': 6680,
@@ -209,11 +209,18 @@ void main() {
       findsWidgets,
     );
 
+    // Os detalhes dizem o modo que fez a imagem (uma passada), mesmo com outro modo escolhido
+    // depois: os dois rodam com os mesmos arquivos.
+    harness.catalog.selectRecipe('refined');
+    await settle(tester, 10);
+
     // "Detalhes e tempos" traz o processo de volta enquanto a sessão existir.
     await tester.tap(find.byTooltip('Mais ações'));
     await settle(tester, 30);
     await tester.tap(find.text('Detalhes e tempos'));
     await settle(tester, 40);
+    expect(find.text('Jeveration · 512 px · Instantâneo'), findsOneWidget);
+    expect(find.text('Passadas'), findsOneWidget);
     await tester.tap(find.text('Rever o processo'));
     await settle(tester);
     expect(find.byType(RunView), findsOneWidget);

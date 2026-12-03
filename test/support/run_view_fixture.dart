@@ -132,17 +132,47 @@ JevGrid jevCodesGrid() {
   return JevGrid(16, 8, last.rgb, confidence);
 }
 
+/// Os códigos depois da revisão do modo "Refinado": as faixas do meio, as de menor confiança
+/// em [jevCodesGrid], são decididas de novo. A confiança delas sobe e dez células da quarta
+/// linha trocam de código (passam para a cor da região de cima).
+JevGrid jevRevisedCodesGrid() {
+  final first = jevCodesGrid();
+  final rgb = Float32List.fromList(first.rgb);
+  final confidence = Float32List.fromList(first.values);
+  for (var cell = 0; cell < 128; cell++) {
+    final row = cell ~/ 16;
+    if (row < 2 || row > 5) continue;
+    confidence[cell] = 0.88;
+    if (row == 3 && cell % 16 < 10) {
+      for (var c = 0; c < 3; c++) {
+        rgb[cell * 3 + c] = first.rgb[c];
+      }
+    }
+  }
+  return JevGrid(16, 8, rgb, confidence);
+}
+
 /// Uma sessão do Jeveration parada num ponto da passada: [layers] camadas do backbone, os
 /// códigos com [codes], [frames] quadros do decodificador (um a cada duas camadas) com [frame]
 /// como imagem. Os tempos seguem os do motor: 0,2 s de texto, ~190 ms por camada, 0,6 s de
 /// cabeça, ~330 ms por quadro.
+///
+/// Com [passes] = 2 (o modo "Refinado"), [revision] diz até onde a segunda passada foi depois
+/// dos primeiros códigos: 1, o backbone pensa de novo (5 s, sem mandar camadas); 2, a cabeça
+/// decide de novo (0,5 s); 3, os códigos revistos chegaram. A pintura só começa aí, então os
+/// [frames] pedem [revision] 3.
 RunSession jevSession({
   int layers = 0,
   bool codes = false,
   int frames = 0,
   Uint8List? frame,
   bool simulated = false,
+  int passes = 1,
+  int revision = 0,
 }) {
+  final revised = passes > 1 && revision >= 3;
+  assert(frames == 0 || passes == 1 || revised);
+  final wall = 3 + layers ~/ 5 + frames + (passes > 1 && revision >= 2 ? 5 : 0);
   final session = RunSession(
     prompt: 'a glass greenhouse in an alpine valley at sunrise',
     modelId: 'jeveration-512',
@@ -150,8 +180,9 @@ RunSession jevSession({
     width: 512,
     height: 512,
     family: 'jeveration',
+    passes: passes,
     startedAt: DateTime(2026, 12, 1, 10),
-    clock: () => DateTime(2026, 12, 1, 10, 0, 3 + layers ~/ 5 + frames),
+    clock: () => DateTime(2026, 12, 1, 10, 0, wall),
   )..noteMemory(6500);
   var t = 900;
   session
@@ -166,6 +197,7 @@ RunSession jevSession({
         height: 512,
         seed: 42,
         simulated: simulated,
+        passes: passes,
       ),
     )
     ..apply(const RunPhaseChanged(300, 'loading'))
@@ -199,10 +231,42 @@ RunSession jevSession({
     seconds += 0.6;
     session
       ..apply(JevCodesEvent(t += 600, grid: jevCodesGrid()))
-      ..apply(JevStageEvent(t, stage: 'head', state: 'end', seconds: seconds))
-      ..apply(
+      ..apply(JevStageEvent(t, stage: 'head', state: 'end', seconds: seconds));
+    // A segunda passada, como o motor a manda: o backbone abre de novo, sem camadas, e a cabeça
+    // decide outra vez antes de a pintura começar.
+    if (passes > 1 && revision >= 1) {
+      session.apply(
+        JevStageEvent(t, stage: 'backbone', state: 'begin', seconds: seconds),
+      );
+    }
+    if (passes > 1 && revision >= 2) {
+      seconds += 5.0;
+      session
+        ..apply(
+          JevStageEvent(
+            t += 5000,
+            stage: 'backbone',
+            state: 'end',
+            seconds: seconds,
+          ),
+        )
+        ..apply(
+          JevStageEvent(t, stage: 'head', state: 'begin', seconds: seconds),
+        );
+    }
+    if (revised) {
+      seconds += 0.5;
+      session
+        ..apply(JevCodesEvent(t += 500, grid: jevRevisedCodesGrid()))
+        ..apply(
+          JevStageEvent(t, stage: 'head', state: 'end', seconds: seconds),
+        );
+    }
+    if (passes == 1 || revised) {
+      session.apply(
         JevStageEvent(t, stage: 'decode', state: 'begin', seconds: seconds),
       );
+    }
   }
   for (var index = 1; index <= frames; index++) {
     seconds += 0.33;
@@ -216,7 +280,7 @@ RunSession jevSession({
       ),
     );
   }
-  for (var second = 1; second <= 3 + layers ~/ 5 + frames; second++) {
+  for (var second = 1; second <= wall; second++) {
     session.apply(
       RunTelemetry(
         second * 1000,
@@ -234,26 +298,37 @@ RunSession jevSession({
   return session;
 }
 
-/// Fecha a sessão do Jeveration como pronta, com os tempos que o motor mediu.
-void completeJevSession(RunSession session, String imagePath) {
+/// Fecha a sessão do Jeveration como pronta, com os tempos que o motor mediu. Com [refined], os
+/// de uma sessão de duas passadas: 5,5 s a mais (pensar e decidir de novo).
+void completeJevSession(
+  RunSession session,
+  String imagePath, {
+  bool refined = false,
+}) {
+  final extra = refined ? 5500 : 0;
   session
     ..apply(
-      const JevStageEvent(11000, stage: 'decode', state: 'end', seconds: 10.8),
+      JevStageEvent(
+        11000 + extra,
+        stage: 'decode',
+        state: 'end',
+        seconds: 10.8 + extra / 1000,
+      ),
     )
-    ..apply(const RunPhaseChanged(11050, 'saving'))
-    ..apply(const RunEnded(11120, ok: true))
+    ..apply(RunPhaseChanged(11050 + extra, 'saving'))
+    ..apply(RunEnded(11120 + extra, ok: true))
     ..complete(
       NativeImageResult(
         path: imagePath,
         width: 512,
         height: 512,
-        elapsedMs: 11900,
+        elapsedMs: 11900 + extra,
         backend: 'CPU',
         seed: 42,
-        steps: 1,
+        steps: refined ? 2 : 1,
         loadMs: 700,
         conditioningMs: 200,
-        samplingMs: 6680,
+        samplingMs: 6680 + extra,
         decodeMs: 3960,
         saveMs: 60,
         peakMemoryMb: 4260,

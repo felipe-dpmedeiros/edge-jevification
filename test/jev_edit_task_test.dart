@@ -37,9 +37,9 @@ void main() {
     final draft = CreateDraft()..setJevTask(JevTask.ghibli);
     expect(draft.photoMode, PhotoMode.edit);
     expect(photoChipLabel(draft), 'Editar esta foto');
-    expect(photoChipLabel(draft, onePass: true), 'Ghibli');
+    expect(photoChipLabel(draft, jeveration: true), 'Ghibli');
     draft.setPhotoMode(PhotoMode.base);
-    expect(photoChipLabel(draft, onePass: true), startsWith('Base'));
+    expect(photoChipLabel(draft, jeveration: true), startsWith('Base'));
     draft.dispose();
   });
 }

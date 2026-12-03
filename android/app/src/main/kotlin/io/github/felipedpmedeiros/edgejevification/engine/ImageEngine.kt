@@ -304,7 +304,13 @@ internal class ImageEngine private constructor(context: Context) {
         val shownPrompt = if (prompt.isEmpty() && jevTask != null) jevTaskLabel(jevTask) else prompt
         val requestedSeed = (arguments["seed"] as? Number)?.toLong() ?: -1L
         val seed = if (requestedSeed < 0) Random.nextLong(0, Int.MAX_VALUE.toLong()) else requestedSeed
-        val refine = ((arguments["refine"] as? Number)?.toInt() ?: 0).coerceIn(0, 2)
+        // The mode's passes: 1 is the paper's single pass, 2 is "Refinado" (one more pass over the codes the head was
+        // least sure of). The screen sends them as the recipe's `steps`.
+        val refine = io.github.felipedpmedeiros.edgejevification.engine.catalog.ImageCards.refinePassesFor(
+            pack.id,
+            steps = (arguments["steps"] as? Number)?.toInt(),
+            refine = (arguments["refine"] as? Number)?.toInt(),
+        )
         val job = Job(
             pack = pack,
             prompt = prompt,
@@ -406,7 +412,7 @@ internal class ImageEngine private constructor(context: Context) {
         val sources = (arguments["sources"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
             .ifEmpty { listOfNotNull(arguments["source"] as? Map<*, *>) }
         if (sources.isEmpty()) return null
-        if (!pack.supportsEditing) throw AiHostException("EDIT_UNSUPPORTED", "Baixe \"Editar fotos\" em Modelos para usar uma foto.")
+        if (!pack.supportsEditing) throw AiHostException("EDIT_UNSUPPORTED", "Baixe \"Editar fotos\" nos detalhes do modelo para usar uma foto.")
         val mode = (arguments["photoMode"] as? String) ?: "edit"
         if (mode != "edit") {
             throw AiHostException("EDIT_UNSUPPORTED", "O Jeveration só edita a foto (anime, Ghibli, aquarela, colorir, desenho ou profundidade).")
@@ -460,7 +466,7 @@ internal class ImageEngine private constructor(context: Context) {
     private fun runJob(job: Job): Bundle {
         val pack = job.pack
         if (DownloadState.active && DownloadState.packId == pack.id) throw AiHostException("MODEL_INSTALLING", "Aguarde o download deste modelo terminar antes de gerar.")
-        if (!installed(pack)) throw AiHostException("MODEL_NOT_INSTALLED", "Baixe ${pack.name} em Modelos antes de gerar.")
+        if (!installed(pack)) throw AiHostException("MODEL_NOT_INSTALLED", "Baixe ${pack.name} antes de gerar.")
         if (!generating.compareAndSet(false, true)) throw AiHostException("GENERATION_BUSY", "Já existe uma imagem sendo gerada.")
         val stack = ProcessingStack.load(appContext)
         val request = Bundle().apply {
@@ -507,6 +513,8 @@ internal class ImageEngine private constructor(context: Context) {
                 "height" to 512,
                 "seed" to job.seed,
                 "simulated" to jevSimulated,
+                // How many times the backbone and the head will run: the run screen reserves a mark for each choice.
+                "passes" to 1 + job.refine,
             ),
         )
         try {

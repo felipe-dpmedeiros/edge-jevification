@@ -58,7 +58,7 @@ void main() {
 
     testWidgets('Criar, texto $scale', (tester) async {
       final harness = await pumpCreate(tester, scale);
-      expect(find.text('Gerar · ~12 s'), findsOneWidget);
+      expect(find.text('Gerar · ~$jevInstantSeconds s'), findsOneWidget);
       expect(find.text('512×512 · EN'), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
@@ -69,7 +69,7 @@ void main() {
 
     testWidgets('seletor de modelo, texto $scale', (tester) async {
       final harness = await pumpCreate(tester, scale);
-      await tester.tap(find.text('Jeveration (instantâneo)'));
+      await tester.tap(find.text('Jeveration'));
       await tester.pumpAndSettle();
       expect(find.text('NESTE APARELHO'), findsOneWidget);
       expect(find.text('PARA BAIXAR'), findsNothing);

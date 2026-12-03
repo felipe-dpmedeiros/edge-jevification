@@ -316,6 +316,7 @@ class ModelDetailsPage extends StatelessWidget {
   /// As opções além da combinação padrão, cada uma com o papel dos arquivos que só ela usa.
   static List<_Option> _options(ModelCard card) {
     final base = card.defaultSelection;
+    final basePack = card.variantFor(base)?.packId;
     final roles = {for (final c in card.components) ...c.roles};
     return [
       for (final recipe in card.recipes)
@@ -370,7 +371,13 @@ class ModelDetailsPage extends StatelessWidget {
             role: role,
             selection: base.copyWith(precisionId: role.substring(10)),
           ),
-    ].where((option) => card.variantFor(option.selection) != null).toList();
+    ].where((option) {
+      final variant = card.variantFor(option.selection);
+      if (variant == null) return false;
+      // Um modo que roda com os mesmos arquivos do padrão (o "Refinado" do Jeveration) não tem o
+      // que baixar nem apagar: ele se escolhe em Criar, e os tempos dele estão no cartão acima.
+      return !(option.role.startsWith('recipe:') && variant.packId == basePack);
+    }).toList();
   }
 }
 
@@ -580,47 +587,75 @@ class _Timings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    // Os modos que rodam com os arquivos do padrão aparecem aqui, cada um com o seu tempo (o
+    // "Instantâneo" e o "Refinado" do Jeveration). Os que têm arquivos próprios ficam nas opções.
+    final basePack = card.variantFor(card.defaultSelection)?.packId;
+    final recipes = [
+      for (final recipe in catalog.recipesOf(card))
+        if (recipe.id == card.defaultRecipe.id ||
+            card
+                    .variantFor(
+                      card.defaultSelection.copyWith(
+                        recipeId: recipe.id,
+                        precisionId: recipe.precisions.first,
+                      ),
+                    )
+                    ?.packId ==
+                basePack)
+          recipe,
+    ];
     final recipe = card.defaultRecipe;
     final tiers = ImageFormats.tiers(card.sizes);
     final rows = <Widget>[];
     int? peak;
     var anyMeasured = false;
-    for (final entry in tiers.entries) {
-      final side = entry.value;
-      final estimate = catalog.perf.estimate(
-        card: card,
-        recipe: recipe,
-        width: side,
-        height: side,
-        steps: recipe.steps,
-      );
-      if (estimate == null) continue;
-      anyMeasured |= estimate.measured;
-      if (estimate.peakMb != null) peak = estimate.peakMb;
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${entry.key.label} · $side px',
-                  style: text.bodyMedium,
+    for (final mode in recipes) {
+      for (final entry in tiers.entries) {
+        final side = entry.value;
+        final estimate = catalog.perf.estimate(
+          card: card,
+          recipe: mode,
+          width: side,
+          height: side,
+          steps: mode.steps,
+        );
+        if (estimate == null) continue;
+        anyMeasured |= estimate.measured;
+        if (estimate.peakMb != null &&
+            (peak == null || estimate.peakMb! > peak)) {
+          peak = estimate.peakMb;
+        }
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    recipes.length > 1
+                        ? [
+                            mode.label,
+                            card.stepsLabel(mode.steps),
+                            if (tiers.length > 1) '$side px',
+                          ].join(' · ')
+                        : '${entry.key.label} · $side px',
+                    style: text.bodyMedium,
+                  ),
                 ),
-              ),
-              Text(
-                estimate.measured
-                    ? '${estimate.short} · medido (${estimate.samples})'
-                    : '${estimate.short} · estimativa',
-                style: text.labelLarge?.copyWith(
-                  color: estimate.measured ? LumenColors.acid : null,
-                  fontFeatures: tabularFigures,
+                Text(
+                  estimate.measured
+                      ? '${estimate.short} · medido (${estimate.samples})'
+                      : '${estimate.short} · estimativa',
+                  style: text.labelLarge?.copyWith(
+                    color: estimate.measured ? LumenColors.acid : null,
+                    fontFeatures: tabularFigures,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
+        );
+      }
     }
     return LumenCard(
       child: Column(
@@ -636,7 +671,8 @@ class _Timings extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             [
-              '${recipe.label}, ${recipe.steps} passos',
+              if (recipes.length < 2)
+                '${recipe.label}, ${card.stepsLabel(recipe.steps)}',
               if (peak != null)
                 'pico de memória ${formatBytes(peak * 1024 * 1024)}',
               if (!anyMeasured)

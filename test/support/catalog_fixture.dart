@@ -1,8 +1,9 @@
 /// O catálogo v2 que o host manda, para testes de widget e de controlador.
 ///
-/// O app só tem o cartão do Jeveration: receita `instant` (uma passada, 512 × 512) e o
-/// complemento `vision` (torre de visão + ramo da foto), que liga a edição de fotos. Ids, textos,
-/// arquivos e bytes espelham `ImageCards.kt`, `CatalogV2.kt` e `ModelCatalog.kt`.
+/// O app só tem o cartão do Jeveration: as receitas `instant` (uma passada) e `refined` (duas),
+/// as duas a 512 × 512 e com os mesmos arquivos, e o complemento `vision` (torre de visão + ramo
+/// da foto), que liga a edição de fotos. Ids, textos, arquivos e bytes espelham `ImageCards.kt`,
+/// `CatalogV2.kt` e `ModelCatalog.kt`.
 library;
 
 /// Só texto para imagem.
@@ -25,6 +26,10 @@ const jevAddOnBytes = jevVisionBytes + jevSourceBytes;
 
 /// O pacote com edição (4,67 GB).
 const jevEditBytes = jevBaseBytes + jevAddOnBytes;
+
+/// Segundos de referência de cada modo a 512 px (`referenceSeconds` das receitas).
+const jevInstantSeconds = 11;
+const jevRefinedSeconds = 17;
 
 const _repo = 'felipe-dpmedeiros/edge-jevification';
 
@@ -53,6 +58,7 @@ Map<String, Object?> _component(
 /// serviço baixa tem 42% do que falta em arquivo parcial.
 Map<String, Object?> _variant(
   String packId, {
+  required String recipe,
   required List<String> addOns,
   required List<String> capabilities,
   required int total,
@@ -62,7 +68,7 @@ Map<String, Object?> _variant(
   final missing = total - present;
   final partial = downloading ? (missing * 0.42).round() : 0;
   return {
-    'recipe': 'instant',
+    'recipe': recipe,
     'encoder': 'default',
     'precision': 'q4_0',
     'addOns': addOns,
@@ -86,6 +92,29 @@ Map<String, Object?> _alias({List<String> addOns = const []}) => {
 
 /// [installed] são ids de pacote completos no aparelho ([jevEditPack] inclui o de texto para
 /// imagem, como no aparelho: os arquivos são os mesmos); [downloading] é o que o serviço baixa.
+/// O catálogo com [extra] cartões além do Jeveration (cópias dele com outro id), para o que só
+/// existe quando há mais de um modelo.
+Map<Object?, Object?> catalogFixtureWithExtraCards(
+  int extra, {
+  Set<String> installed = const {},
+}) {
+  final map = catalogFixture(installed: installed);
+  final cards = (map['cards'] as List).cast<Map<Object?, Object?>>();
+  return {
+    ...map,
+    'cards': [
+      ...cards,
+      for (var index = 0; index < extra; index++)
+        {
+          ...cards.first,
+          'id': 'outro-$index',
+          'name': 'Outro modelo $index',
+          'shortName': 'Outro $index',
+        },
+    ],
+  };
+}
+
 Map<Object?, Object?> catalogFixture({
   Set<String> installed = const {},
   String? downloading,
@@ -94,22 +123,27 @@ Map<Object?, Object?> catalogFixture({
   final baseReady =
       installed.contains(jevPack) || installed.contains(jevEditPack);
   final addOnReady = installed.contains(jevEditPack);
-  final base = _variant(
+  // Os dois modos rodam com os mesmos arquivos: cada pacote aparece uma vez por receita.
+  Map<String, Object?> plainOf(String recipe) => _variant(
     jevPack,
+    recipe: recipe,
     addOns: const [],
     capabilities: const ['text_to_image'],
     total: jevBaseBytes,
     present: baseReady ? jevBaseBytes : 0,
     downloading: downloading == jevPack,
   );
-  final edit = _variant(
+  Map<String, Object?> editOf(String recipe) => _variant(
     jevEditPack,
+    recipe: recipe,
     addOns: const ['vision'],
     capabilities: const ['text_to_image', 'reference_edit'],
     total: jevEditBytes,
     present: (baseReady ? jevBaseBytes : 0) + (addOnReady ? jevAddOnBytes : 0),
     downloading: downloading == jevEditPack,
   );
+  final base = plainOf('instant');
+  final edit = editOf('instant');
   final downloaded = switch (downloading) {
     jevPack => base,
     jevEditPack => edit,
@@ -137,12 +171,13 @@ Map<Object?, Object?> catalogFixture({
     'cards': [
       {
         'id': 'jeveration',
-        'name': 'Jeveration (instantâneo)',
+        'name': 'Jeveration',
         'role': 'fast',
         'status': 'recommended',
         'summary':
-            'Imagem de 512 px em ~15 s, prompts em inglês. Uma passada só, sem passos de '
-            'difusão: dá para ver o modelo pensando, escolhendo e pintando.',
+            'Imagem de 512 px em ~$jevInstantSeconds s, prompts em inglês. Sem passos de '
+            'difusão: dá para ver o modelo pensando, escolhendo e pintando. O modo Refinado '
+            'revê a escolha numa segunda passada.',
         'family': 'jeveration',
         'custom': false,
         'license': {
@@ -170,7 +205,22 @@ Map<Object?, Object?> catalogFixture({
             'status': 'available',
             'precisions': const ['q4_0'],
             'precisionNotes': const <String, String>{},
-            'referenceSeconds': const {'512': 12},
+            'referenceSeconds': const {'512': jevInstantSeconds},
+          },
+          {
+            'id': 'refined',
+            'label': 'Refinado',
+            'summary':
+                'Duas passadas: o modelo revê a metade dos códigos de que tinha menos certeza e '
+                'decide de novo. Acerta mais a estrutura (mãos, bichos, objetos).',
+            'kind': 'quality',
+            'steps': 2,
+            'maxSteps': 2,
+            'locked': true,
+            'status': 'available',
+            'precisions': const ['q4_0'],
+            'precisionNotes': const <String, String>{},
+            'referenceSeconds': const {'512': jevRefinedSeconds},
           },
         ],
         'encoders': [
@@ -191,7 +241,7 @@ Map<Object?, Object?> catalogFixture({
             'unlocks': const ['reference_edit'],
           },
         ],
-        'variants': [base, edit],
+        'variants': [base, plainOf('refined'), edit, editOf('refined')],
         'components': [
           _component(
             'TEXT_ENCODER',

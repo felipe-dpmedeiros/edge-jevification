@@ -23,20 +23,51 @@ class CatalogV2Test {
         override val freeStorageBytes = 10_000_000_000L
     }
 
-    @Test fun oneCardWithOneLockedOnePassRecipe() {
+    @Test fun oneCardWithTheOnePassAndTheRefinedModes() {
         val card = ImageCards.builtIn.single()
         assertEquals(ImageCards.JEVERATION, card.id)
         assertEquals(ModelFamily.JEVERATION, card.family)
         assertEquals(CatalogStatus.RECOMMENDED, card.status)
-        val recipe = card.recipes.single()
-        assertTrue(recipe.locked)
-        assertEquals(1, recipe.steps)
-        assertEquals(1, recipe.maxSteps)
         assertEquals(setOf(Capability.TEXT_TO_IMAGE), card.capabilities)
-        val plain = ImageCards.resolve(ModelSelection(ImageCards.JEVERATION, recipe.id))!!.pack
-        assertEquals(ModelCatalog.JEVERATION_ID, plain.id)
-        assertFalse(plain.supportsEditing)
-        assertEquals(listOf(512), plain.sizes)
+        assertEquals(listOf(ImageCards.INSTANT, ImageCards.REFINED), card.recipes.map { it.id })
+        // The paper's single pass is the default; "Refinado" is one more pass, chosen by the person.
+        val instant = card.defaultRecipe
+        assertEquals(ImageCards.INSTANT, instant.id)
+        assertTrue(instant.locked)
+        assertEquals(1, instant.steps)
+        assertEquals(1, instant.maxSteps)
+        val refined = card.recipe(ImageCards.REFINED)!!
+        assertTrue(refined.locked)
+        assertEquals(2, refined.steps)
+        assertEquals(2, refined.maxSteps)
+        // Both modes run on the same files: choosing the other one downloads nothing.
+        for (recipe in card.recipes) {
+            val plain = ImageCards.resolve(ModelSelection(ImageCards.JEVERATION, recipe.id))!!.pack
+            assertEquals(ModelCatalog.JEVERATION_ID, plain.id)
+            assertFalse(plain.supportsEditing)
+            assertEquals(listOf(512), plain.sizes)
+            val edit = ImageCards.resolve(ModelSelection(ImageCards.JEVERATION, recipe.id, addOns = setOf(AddOns.VISION)))!!.pack
+            assertEquals(ModelCatalog.JEVERATION_EDIT_ID, edit.id)
+        }
+        // A pack id alone (an old setting, a gallery sidecar) opens the single pass.
+        assertEquals(ImageCards.INSTANT, ImageCards.aliasOf(ModelCatalog.JEVERATION_ID)!!.recipeId)
+        assertEquals(ImageCards.INSTANT, ImageCards.aliasOf(ModelCatalog.JEVERATION_EDIT_ID)!!.recipeId)
+    }
+
+    @Test fun refinementPassesComeFromTheModeAndNeverExceedIt() {
+        val plain = ModelCatalog.JEVERATION_ID
+        assertEquals(0, ImageCards.refinePassesFor(plain, steps = 1))
+        assertEquals(1, ImageCards.refinePassesFor(plain, steps = 2))
+        assertEquals(1, ImageCards.refinePassesFor(ModelCatalog.JEVERATION_EDIT_ID, steps = 2))
+        // No steps, or a number that is not a pass count: the single pass.
+        assertEquals(0, ImageCards.refinePassesFor(plain, steps = null))
+        assertEquals(0, ImageCards.refinePassesFor(plain, steps = 0))
+        // A stray number (another model's steps) does not become extra passes.
+        assertEquals(1, ImageCards.refinePassesFor(plain, steps = 30))
+        // The explicit form wins and is limited the same way.
+        assertEquals(0, ImageCards.refinePassesFor(plain, steps = 2, refine = 0))
+        assertEquals(1, ImageCards.refinePassesFor(plain, steps = 1, refine = 5))
+        assertEquals(0, ImageCards.refinePassesFor("unknown-pack", steps = 2))
     }
 
     @Test fun editAddOnUnlocksPhotoEditsWithVisionAndSourceBranch() {
@@ -77,12 +108,23 @@ class CatalogV2Test {
         assertEquals(listOf(512), card["sizes"])
         assertEquals(listOf("text_to_image"), card["capabilities"])
         @Suppress("UNCHECKED_CAST")
+        val recipes = card["recipes"] as List<Map<String, Any?>>
+        assertEquals(listOf("instant", "refined"), recipes.map { it["id"] })
+        assertEquals(listOf(1, 2), recipes.map { it["steps"] })
+        @Suppress("UNCHECKED_CAST")
         val variants = card["variants"] as List<Map<String, Any?>>
-        assertEquals(2, variants.size)
+        // Two modes, each with and without the photo add-on, over the same two packs.
+        assertEquals(4, variants.size)
+        assertEquals(setOf(ModelCatalog.JEVERATION_ID, ModelCatalog.JEVERATION_EDIT_ID), variants.map { it["packId"] }.toSet())
         for (variant in variants) {
             assertEquals(false, variant["installed"])
             assertEquals(variant["totalBytes"], variant["missingBytes"])
         }
+        // The files are the same for both modes: every one of them is still "base" or the photo add-on.
+        @Suppress("UNCHECKED_CAST")
+        val components = card["components"] as List<Map<String, Any?>>
+        assertEquals(5, components.size)
+        assertEquals(setOf(listOf("base"), listOf("addOn:vision")), components.map { it["roles"] }.toSet())
     }
 
     @Test fun installedFilesCountTowardTheEditPack() {

@@ -24,7 +24,7 @@ const _thinkColor = LumenColors.acid;
 const _decideColor = LumenColors.cyan;
 const _paintColor = LumenColors.amber;
 
-/// O palco do Jeveration: o modelo por dentro, numa passada só.
+/// O palco do Jeveration: o modelo por dentro, numa passada (ou em duas, no modo "Refinado").
 ///
 /// Os 128 tokens de decisão aparecem como um mosaico de 16 × 8 cuja cor é a projeção do estado
 /// oculto de cada token nas três componentes principais. A cada camada do backbone (32, uma a
@@ -32,6 +32,11 @@ const _paintColor = LumenColors.amber;
 /// quanto ela mudou: no começo tudo se mexe, no fim as regiões assentam. A cabeça então escolhe
 /// os 128 códigos, que encaixam no lugar com o brilho da confiança, e o mosaico vai para o canto:
 /// o decodificador pinta, quadro a quadro, até a imagem final.
+///
+/// No "Refinado" há uma segunda passada antes da pintura: o backbone pensa de novo (o motor só
+/// manda o mosaico das camadas na primeira, então o palco fica nos códigos da primeira escolha e
+/// diz que o modelo está revendo) e a cabeça decide outra vez a metade de que tinha menos
+/// certeza. A trilha guarda as duas escolhas, lado a lado.
 ///
 /// Nada se move entre um evento e outro (a regra medida: um indicador girando custava 16-19% da
 /// geração). Cada evento dispara uma transição de até 250 ms. Arrastar o dedo pela trilha revê
@@ -252,6 +257,13 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
       JevFrameMoment() => (session.jevCodes, JevMosaicMode.confidence),
       null => (null, JevMosaicMode.placeholder),
     };
+    // No "Refinado" a legenda diz se o modelo está revendo ou se os códigos já são os revistos.
+    final revising = live && session.jevRevising;
+    final revised = switch (moment) {
+      JevCodesMoment(:final pass) => pass > 1,
+      JevFrameMoment() => session.jevCodesByPass.length > 1,
+      _ => false,
+    };
     final started = session.jevCurrentStage != null || moment != null;
     return Stack(
       fit: StackFit.expand,
@@ -307,7 +319,15 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
         else if (session.jevConvert != null && moment == null)
           _Converting(event: session.jevConvert!)
         else
-          _mosaicLayer(grid, mode, side, live, showFinal),
+          _mosaicLayer(
+            grid,
+            mode,
+            side,
+            live,
+            showFinal,
+            revising: revising,
+            revised: revised,
+          ),
         _tags(session, moment, live),
       ],
     );
@@ -319,8 +339,10 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
     JevMosaicMode mode,
     double side,
     bool live,
-    bool showFinal,
-  ) {
+    bool showFinal, {
+    bool revising = false,
+    bool revised = false,
+  }) {
     const pad = LumenSpace.x3;
     final columns = grid?.width ?? 16;
     final rows = grid?.height ?? 8;
@@ -345,6 +367,11 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
       JevMosaicMode.activity =>
         'Os 128 tokens de decisão, em 16 × 8. Cor: o estado oculto de cada um em 3 componentes '
             'principais. Contorno aceso: o quanto mudou nesta camada.',
+      JevMosaicMode.confidence when revising =>
+        'Revisão: o modelo mantém a metade dos códigos de que tinha mais certeza, pensa de novo '
+            'e decide a outra metade outra vez.',
+      JevMosaicMode.confidence when revised =>
+        'Os 128 códigos depois da revisão. Brilho: a confiança em cada um.',
       JevMosaicMode.confidence =>
         'Os 128 códigos que a cabeça escolheu no codebook. Brilho: a confiança em cada um.',
       JevMosaicMode.placeholder =>
@@ -416,14 +443,17 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
   Widget _tags(RunSession session, JevMoment? moment, bool live) {
     final done = session.status == RunStatus.done;
     final headDone = session.jevStage(JevStageId.head).done;
+    // No "Refinado", entre a primeira escolha e a revisão o backbone pensa de novo.
+    final revising = live && session.jevRevising;
     final left = switch (moment) {
       JevLayerMoment(:final snapshot) =>
         '${live ? 'PENSANDO · ' : ''}camada ${snapshot.layer}/${session.jevBackboneLayers}'
             .toUpperCase(),
-      JevCodesMoment(:final grid) =>
+      JevCodesMoment() when revising => 'REVENDO · ${session.jevPass}ª PASSADA',
+      JevCodesMoment(:final grid, :final pass) =>
         live && !headDone
             ? 'DECIDINDO · 128 CÓDIGOS'
-            : 'CÓDIGOS · CONFIANÇA ${(grid.meanValue * 100).round()}%',
+            : '${jevCodesName(session, pass)} · CONFIANÇA ${(grid.meanValue * 100).round()}%',
       JevFrameMoment(:final snapshot) =>
         live && done
             ? 'IMAGEM · ${session.width}×${session.height}'
@@ -436,7 +466,7 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
     };
     final color = switch (moment) {
       JevLayerMoment() => _thinkColor,
-      JevCodesMoment() => _decideColor,
+      JevCodesMoment() => revising ? _thinkColor : _decideColor,
       JevFrameMoment() => _paintColor,
       null => LumenColors.cyan,
     };
@@ -458,6 +488,11 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
     );
   }
 }
+
+/// Como a tela chama os códigos de uma passada: "CÓDIGOS" quando a geração tem uma só; no
+/// "Refinado", "1ª ESCOLHA" e "REVISÃO".
+String jevCodesName(RunSession session, int pass) =>
+    session.jevPasses < 2 ? 'CÓDIGOS' : (pass < 2 ? '1ª ESCOLHA' : 'REVISÃO');
 
 /// Como o mosaico lê os valores de cada célula: mudança (camadas), confiança (códigos) ou nada.
 enum JevMosaicMode { activity, confidence, placeholder }
@@ -647,7 +682,8 @@ class _MosaicPainter extends CustomPainter {
       oldDelegate.mode != mode;
 }
 
-/// A trilha da passada: 32 marcas do backbone, uma dos códigos, uma por quadro do decodificador.
+/// A trilha da passada: 32 marcas do backbone, uma dos códigos (duas no "Refinado": a primeira
+/// escolha e a revisão), uma por quadro do decodificador.
 ///
 /// A altura de cada marca do backbone é o quanto aquela camada mudou o mosaico (a média do
 /// contorno): alta no meio, baixa quando os tokens assentam. A dos códigos é a confiança média, e
@@ -859,16 +895,34 @@ class _JevLayerRailState extends State<JevLayerRail>
       return switch (session.jevMomentAt(viewing)) {
         JevLayerMoment(:final snapshot) =>
           'revendo a camada ${snapshot.layer} de ${session.jevBackboneLayers}',
-        JevCodesMoment() => 'revendo os códigos',
+        JevCodesMoment(:final pass) =>
+          session.jevPasses < 2
+              ? 'revendo os códigos'
+              : 'revendo a $passª escolha',
         JevFrameMoment(:final index) =>
           'revendo o quadro $index de ${session.jevFrameSlots}',
         null => '',
       };
     }
     if (!session.isRunning) {
+      // Curto de propósito: divide a linha com a legenda das alturas, que não pode ser cortada
+      // (a 384 dp cabem uns 23 caracteres aqui). No "Refinado" as passadas entram no lugar das
+      // camadas, que a trilha já mostra.
       return session.status == RunStatus.done
-          ? '${session.jevBackboneLayers} camadas · ${session.jevFrames.length} quadros'
+          ? [
+              session.jevCodesByPass.length > 1
+                  ? '${session.jevCodesByPass.length} passadas'
+                  : '${session.jevBackboneLayers} camadas',
+              '${session.jevFrames.length} quadros',
+            ].join(' · ')
           : '${session.jevLayers.length} de ${session.jevBackboneLayers} camadas';
+    }
+    if (session.jevRevising) {
+      // A passada de revisão não manda camadas: o que há para dizer é que o modelo pensa de novo
+      // (a etiqueta do palco diz qual passada é).
+      return session.jevCurrentStage == JevStageId.head
+          ? 'escolhendo de novo'
+          : 'pensando de novo';
     }
     return switch (session.jevCurrentStage) {
       null => 'aguardando o modelo',
@@ -887,8 +941,12 @@ class _JevLayerRailState extends State<JevLayerRail>
       return switch (session.jevMomentAt(viewing)) {
         JevLayerMoment(:final snapshot) =>
           '${formatSeconds(snapshot.seconds * 1000)} · mudou ${(snapshot.grid.meanValue * 100).round()}%',
-        JevCodesMoment(:final grid) =>
+        JevCodesMoment(:final grid, :final pass) => [
           'confiança média ${(grid.meanValue * 100).round()}%',
+          // A revisão: quantos dos códigos da primeira escolha ela trocou.
+          if (session.jevChangedIn(pass) case final int changed)
+            'trocou $changed de ${grid.cells}',
+        ].join(' · '),
         JevFrameMoment(:final snapshot) =>
           '${formatSeconds(snapshot.seconds * 1000)} · camada ${snapshot.layer} do decodificador',
         null => '',
@@ -916,30 +974,35 @@ class _SegmentLabel extends StatelessWidget {
   );
 }
 
-/// Onde cada marca fica na largura da trilha: as do backbone, a dos códigos (largura dupla) e as
-/// dos quadros, com uma folga entre os três trechos. A pintura e o toque usam a mesma conta.
+/// Onde cada marca fica na largura da trilha: as do backbone, as dos códigos (largura dupla, uma
+/// por passada) e as dos quadros, com uma folga entre os três trechos. A pintura e o toque usam a
+/// mesma conta.
 class _JevRailLayout {
   _JevRailLayout(RunSession session, this.width)
     : layers = session.jevBackboneLayers,
+      passes = session.jevPasses,
       frames = session.jevFrameSlots {
-    unit = (width - _gap * 2) / (layers + 2 + frames);
+    unit = (width - _gap * 2) / (layers + 2 * passes + frames);
   }
 
   static const _gap = 8.0;
   final double width;
   final int layers;
+  final int passes;
   final int frames;
   late final double unit;
 
   double get headLeft => layers * unit + _gap;
-  double get headRight => headLeft + unit * 2;
+  double get headRight => headLeft + unit * 2 * passes;
   double get decodeLeft => headRight + _gap;
 
   /// Retângulo horizontal (esquerda, largura) da posição [position], a partir de 1.
   (double, double) slot(int position) {
     if (position <= layers) return ((position - 1) * unit, unit);
-    if (position == layers + 1) return (headLeft, unit * 2);
-    return (decodeLeft + (position - layers - 2) * unit, unit);
+    if (position <= layers + passes) {
+      return (headLeft + (position - layers - 1) * unit * 2, unit * 2);
+    }
+    return (decodeLeft + (position - layers - passes - 1) * unit, unit);
   }
 
   int? positionAt(double x) {
@@ -947,8 +1010,15 @@ class _JevRailLayout {
     if (x < headLeft - _gap / 2) {
       return (x / unit).floor().clamp(0, layers - 1) + 1;
     }
-    if (x < decodeLeft - _gap / 2) return layers + 1;
-    return ((x - decodeLeft) / unit).floor().clamp(0, frames - 1) + layers + 2;
+    if (x < decodeLeft - _gap / 2) {
+      return ((x - headLeft) / (unit * 2)).floor().clamp(0, passes - 1) +
+          layers +
+          1;
+    }
+    return ((x - decodeLeft) / unit).floor().clamp(0, frames - 1) +
+        layers +
+        passes +
+        1;
   }
 }
 
@@ -1030,14 +1100,24 @@ class _JevRailPainter extends CustomPainter {
         snapshot != null,
       );
     }
-    final codes = session.jevCodes;
-    bar(layout.layers + 1, codes?.meanValue ?? 0, _decideColor, codes != null);
+    // Uma marca por passada de decisão: a primeira escolha e, no "Refinado", a revisão.
+    for (var pass = 1; pass <= layout.passes; pass++) {
+      final codes = pass <= session.jevCodesByPass.length
+          ? session.jevCodesByPass[pass - 1]
+          : null;
+      bar(
+        layout.layers + pass,
+        codes?.meanValue ?? 0,
+        _decideColor,
+        codes != null,
+      );
+    }
     for (var index = 1; index <= layout.frames; index++) {
       final frame = index <= session.jevFrames.length
           ? session.jevFrames[index - 1]
           : null;
       bar(
-        layout.layers + 1 + index,
+        layout.layers + layout.passes + index,
         frame == null || maxFrame <= 0 ? 0 : frame.jpeg.length / maxFrame,
         _paintColor,
         frame != null,
@@ -1318,11 +1398,14 @@ class JevReadings extends StatelessWidget {
   static List<(String, String)> _readings(RunSession session) {
     final telemetry = session.lastTelemetry;
     final cpuTotal = telemetry?.cpuCoresTotal ?? 0;
-    final codes = session.jevCodes;
+    final byPass = session.jevCodesByPass;
     final lastLayer = session.jevLayers.isEmpty ? null : session.jevLayers.last;
-    final confidence = codes == null
+    // No "Refinado", a confiança de antes e a de depois da revisão.
+    final confidence = byPass.isEmpty
         ? '—'
-        : '${(codes.meanValue * 100).round()}%';
+        : [
+            for (final grid in byPass) '${(grid.meanValue * 100).round()}%',
+          ].join(' → ');
     if (session.status == RunStatus.done) {
       // Os mesmos números da legenda das etapas logo acima: pensar é o backbone, sem a cabeça.
       final think = session.jevStage(JevStageId.backbone).seconds;
@@ -1355,12 +1438,19 @@ class JevReadings extends StatelessWidget {
     }
     return [
       ('camada', '${session.jevLayers.length}/${session.jevBackboneLayers}'),
-      (
-        'mudança',
-        lastLayer == null
-            ? '—'
-            : '${(lastLayer.grid.meanValue * 100).round()}%',
-      ),
+      // Com mais de uma passada, em qual ela está vale mais que o quanto a última camada mudou.
+      if (session.jevPasses > 1)
+        (
+          'passada',
+          '${session.jevPass.clamp(1, session.jevPasses)}/${session.jevPasses}',
+        )
+      else
+        (
+          'mudança',
+          lastLayer == null
+              ? '—'
+              : '${(lastLayer.grid.meanValue * 100).round()}%',
+        ),
       ('confiança', confidence),
       ('pintura', '${session.jevFrames.length}/${session.jevFrameSlots}'),
       (
@@ -1495,7 +1585,10 @@ class _Waiting extends StatelessWidget {
             ),
             const SizedBox(height: LumenSpace.x1),
             Text(
-              'Uma passada só: 32 camadas pensam, a cabeça escolhe 128 códigos, 24 camadas pintam.',
+              session.jevPasses > 1
+                  ? 'Duas passadas: 32 camadas pensam, a cabeça escolhe 128 códigos, o modelo '
+                        'revê os de menor confiança, 24 camadas pintam.'
+                  : 'Uma passada só: 32 camadas pensam, a cabeça escolhe 128 códigos, 24 camadas pintam.',
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(color: LumenColors.faint),
             ),

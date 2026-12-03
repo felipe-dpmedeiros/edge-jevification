@@ -84,7 +84,7 @@ class PhotoSheet extends StatelessWidget {
                 // O Jeveration não segue instrução: refaz a foto numa das seis tarefas.
                 summary:
                     option == PhotoMode.edit &&
-                        (catalog.selectedCard?.isOnePass ?? false)
+                        (catalog.selectedCard?.isJeveration ?? false)
                     ? 'Refaz a foto numa das tarefas abaixo.'
                     : null,
                 selected: option == mode,
@@ -102,7 +102,7 @@ class PhotoSheet extends StatelessWidget {
               const SizedBox(height: LumenSpace.x2),
             ],
             if (mode == PhotoMode.edit &&
-                (catalog.selectedCard?.isOnePass ?? false)) ...[
+                (catalog.selectedCard?.isJeveration ?? false)) ...[
               const SizedBox(height: LumenSpace.x3),
               const SectionLabel('O que fazer com a foto'),
               const SizedBox(height: LumenSpace.x2),
@@ -288,10 +288,10 @@ class _PhotoStrip extends StatelessWidget {
 }
 
 /// Rótulo do chip de foto no compositor: "Editar esta foto", "Usar como base · 65%", "Combinar 2".
-/// No Jeveration ([onePass]) a edição mostra a tarefa: "Anime", "Colorir".
-String photoChipLabel(CreateDraft draft, {bool onePass = false}) =>
+/// No Jeveration ([jeveration]) a edição mostra a tarefa: "Anime", "Colorir".
+String photoChipLabel(CreateDraft draft, {bool jeveration = false}) =>
     switch (draft.photoMode) {
-      PhotoMode.edit when onePass => draft.jevTask.label,
+      PhotoMode.edit when jeveration => draft.jevTask.label,
       PhotoMode.edit => 'Editar esta foto',
       PhotoMode.base => 'Base · ${(draft.strength * 100).round()}%',
       PhotoMode.combine => 'Combinar ${draft.photos.length}',
@@ -310,7 +310,7 @@ CapabilityState? photoState(CatalogController catalog, CreateDraft draft) {
 
 /// O Jeveration está editando a foto: a tarefa vai no pedido.
 bool jevEditing(CatalogController catalog, CreateDraft draft) =>
-    (catalog.selectedCard?.isOnePass ?? false) &&
+    (catalog.selectedCard?.isJeveration ?? false) &&
     draft.hasPhoto &&
     draft.photoMode == PhotoMode.edit;
 

@@ -70,8 +70,8 @@ class RecipeRow extends StatelessWidget {
     final aspect = ImageAspect.parse(settings.aspect);
     final tier = ImageFormats.tierOf(settings.resolution, sizes);
     // Jeveration: 512 × 512 sempre, e só entende inglês. O chip diz isso e abre a explicação.
-    final onePass = card?.isOnePass ?? false;
-    final formatText = onePass
+    final jeveration = card?.isJeveration ?? false;
+    final formatText = jeveration
         ? '512×512 · EN'
         : settings.customSize
         ? '${settings.width}×${settings.height}'
@@ -98,13 +98,13 @@ class RecipeRow extends StatelessWidget {
             Expanded(
               child: RecipeChip(
                 expand: true,
-                icon: onePass
+                icon: jeveration
                     ? Icons.crop_square_rounded
                     : settings.customSize
                     ? Icons.straighten_rounded
                     : aspectIcon(aspect),
                 label: formatText,
-                semanticsLabel: onePass
+                semanticsLabel: jeveration
                     ? 'Formato fixo 512 por 512, prompts em inglês. Ver detalhes'
                     : 'Formato ${formatLabel(settings, sizes)}. Trocar formato',
                 onTap: enabled ? onFormat : null,
@@ -117,9 +117,8 @@ class RecipeRow extends StatelessWidget {
                   expand: true,
                   icon: Icons.speed_rounded,
                   label: recipe.label,
-                  semanticsLabel: onePass
-                      ? 'Modo ${recipe.label}, uma passada só. Ver detalhes'
-                      : 'Modo ${recipe.label}, ${settings.steps} passos. Trocar modo',
+                  semanticsLabel:
+                      'Modo ${recipe.label}, ${card?.stepsLabel(settings.steps) ?? '${settings.steps} passos'}. Trocar modo',
                   onTap: enabled ? onRecipe : null,
                 ),
               ),

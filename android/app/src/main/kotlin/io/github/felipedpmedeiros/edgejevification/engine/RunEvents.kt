@@ -13,7 +13,7 @@ import android.os.Bundle
 internal object RunEvents {
     const val TYPE = "type"
 
-    /** App process: a job was accepted. `kind`, `modelId`, `modelName`, `family`, `width`, `height`, `seed`, `simulated`. */
+    /** App process: a job was accepted. `kind`, `modelId`, `modelName`, `family`, `width`, `height`, `seed`, `simulated`, `passes`. */
     const val START = "start"
 
     /** App process: pipeline phase changed. `phase`. */
@@ -49,7 +49,8 @@ internal object RunEvents {
     }
 
     // ------------------------------------------------------------------------------------------
-    // Jeveration: one forward pass. The run screen shows the model's internals.
+    // Jeveration: one forward pass, or two in the "Refinado" mode (`backbone` and `head` then begin and end twice, and
+    // `jevCodes` comes once per pass; only the first pass sends `jevLayer`). The run screen shows the model's internals.
     // ------------------------------------------------------------------------------------------
 
     /** Worker: a stage of the pass began or ended. `stage` (text|backbone|head|decode), `state` (begin|end), `seconds`. */

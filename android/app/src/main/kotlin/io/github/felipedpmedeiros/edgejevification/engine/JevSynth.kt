@@ -125,6 +125,34 @@ internal class JevSynth(seed: Long) {
         return rgb to confidence
     }
 
+    /**
+     * The refinement pass ("Refinado"): the half of the cells the head was least sure of is decided again with the
+     * other half fixed. Some of them change code (here: a cell takes the color of a neighbouring region) and, with
+     * half the picture known, the head is surer everywhere. [first] is what [codes] returned.
+     */
+    fun revised(first: Pair<FloatArray, FloatArray>): Pair<FloatArray, FloatArray> {
+        val (firstRgb, firstConfidence) = first
+        val rgb = firstRgb.copyOf()
+        val revisit = firstConfidence.indices.sortedBy { firstConfidence[it] }.take(firstConfidence.size / 2).toSet()
+        val confidence = FloatArray(firstConfidence.size) { cell ->
+            val gain = if (cell in revisit) 0.45f else 0.25f
+            (firstConfidence[cell] + (1f - firstConfidence[cell]) * gain).coerceIn(0.2f, 1f)
+        }
+        for (cell in revisit) {
+            if (random.nextFloat() >= 0.45f) continue
+            val column = cell % COLUMNS
+            val row = cell / COLUMNS
+            val region = regionOf((column + 0.5f) / COLUMNS, (row + 0.5f) / ROWS)
+            val other = listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)
+                .map { (dc, dr) -> column + dc to row + dr }
+                .filter { (c, r) -> c in 0 until COLUMNS && r in 0 until ROWS }
+                .map { (c, r) -> regionOf((c + 0.5f) / COLUMNS, (r + 0.5f) / ROWS) }
+                .firstOrNull { it != region }
+            if (other != null) REGION_COLORS[other].copyInto(rgb, cell * 3)
+        }
+        return rgb to confidence
+    }
+
     /** The picture itself, in real colors, at a point (0..1). */
     fun scene(x: Float, y: Float): Int {
         val ridge = ridgeAt(x)

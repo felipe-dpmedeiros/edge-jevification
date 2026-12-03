@@ -27,6 +27,7 @@ sealed class RunEvent {
         height: _int(map['height']),
         seed: _int(map['seed']),
         simulated: map['simulated'] == true,
+        passes: _int(map['passes']),
       ),
       'phase' => RunPhaseChanged(t, map['phase'] as String? ?? ''),
       'telemetry' => RunTelemetry(
@@ -106,6 +107,7 @@ class RunStarted extends RunEvent {
     required this.height,
     required this.seed,
     this.simulated = false,
+    this.passes = 0,
   });
 
   /// `generate`, ou `reference` quando o pedido traz uma foto para editar.
@@ -119,6 +121,10 @@ class RunStarted extends RunEvent {
 
   /// Build de depuração sem o motor nativo: os dados vêm do motor simulado do worker.
   final bool simulated;
+
+  /// Quantas passadas de decisão o pedido vai ter (1, ou 2 no modo "Refinado"); 0 quando o host
+  /// não diz.
+  final int passes;
 }
 
 class RunPhaseChanged extends RunEvent {
@@ -178,7 +184,9 @@ class RunNotice extends RunEvent {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Jeveration: uma passada só, sem passos. Os eventos contam o que o modelo faz por dentro.
+// Jeveration: sem passos de difusão. Os eventos contam o que o modelo faz por dentro, numa
+// passada ou, no modo "Refinado", em duas (pensar e decidir então começam e terminam duas vezes,
+// e os códigos chegam uma vez por passada).
 // ---------------------------------------------------------------------------------------------
 
 /// Os 128 tokens de decisão (ou os 128 códigos) dispostos em [width] × [height] (16 × 8): três
@@ -208,6 +216,22 @@ class JevGrid {
       sum += values[i];
     }
     return sum / cells;
+  }
+
+  /// Em quantas células a cor difere da de [other]. Nos códigos a cor de cada célula é a do
+  /// código escolhido, então isto conta os códigos que mudaram de uma passada para a outra.
+  int cellsDifferentFrom(JevGrid other) {
+    if (other.cells != cells) return cells;
+    var count = 0;
+    for (var cell = 0; cell < cells; cell++) {
+      final i = cell * 3;
+      if (rgb[i] != other.rgb[i] ||
+          rgb[i + 1] != other.rgb[i + 1] ||
+          rgb[i + 2] != other.rgb[i + 2]) {
+        count++;
+      }
+    }
+    return count;
   }
 
   static JevGrid? fromEvent(Map<Object?, Object?> map, String valuesKey) {

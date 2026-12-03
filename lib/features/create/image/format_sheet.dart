@@ -88,7 +88,7 @@ class _FormatSheetState extends State<FormatSheet> {
     final aspect = ImageAspect.parse(settings.aspect);
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    if (card != null && card.isOnePass) {
+    if (card != null && card.isJeveration) {
       // O decodificador do Jeveration pinta uma grade fixa de 128 códigos: não há proporção nem
       // tamanho para escolher, e o backbone só foi treinado com prompts em inglês.
       return SheetBody(
@@ -96,8 +96,8 @@ class _FormatSheetState extends State<FormatSheet> {
         subtitle: card.name,
         children: const [
           NoticeBox(
-            'Prompts em inglês · 512×512. O Jeveration pinta sempre um quadrado de 512 px, '
-            'numa passada só; proporção e tamanho não mudam.',
+            'Prompts em inglês · 512×512. O Jeveration pinta sempre um quadrado de 512 px; '
+            'proporção e tamanho não mudam.',
           ),
         ],
       );

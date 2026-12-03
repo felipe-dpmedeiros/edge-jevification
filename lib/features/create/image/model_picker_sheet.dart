@@ -62,8 +62,18 @@ class ModelPickerSheet extends StatelessWidget {
               Navigator.pop(context);
               onOpenModels();
             },
-            icon: const Icon(Icons.grid_view_rounded, size: 20),
-            label: const Text('Ver todos em Modelos'),
+            // Com um modelo só não há lista para ver: o atalho abre a página dele.
+            icon: Icon(
+              catalog.hasModelChoice
+                  ? Icons.grid_view_rounded
+                  : Icons.info_outline_rounded,
+              size: 20,
+            ),
+            label: Text(
+              catalog.hasModelChoice
+                  ? 'Ver todos em Modelos'
+                  : 'Detalhes do modelo',
+            ),
           ),
         ),
         const SizedBox(height: LumenSpace.x2),

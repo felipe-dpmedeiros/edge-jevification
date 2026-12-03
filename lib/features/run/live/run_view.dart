@@ -171,7 +171,7 @@ class _RunViewState extends State<RunView> with TickerProviderStateMixin {
           onClose: session.isRunning ? null : widget.onClose,
         ),
         const SizedBox(height: LumenSpace.x2),
-        // Uma passada só, sem passos: o palco mostra o modelo por dentro (camadas, códigos,
+        // Sem passos de difusão: o palco mostra o modelo por dentro (camadas, códigos,
         // pintura), com a trilha de camadas embaixo.
         JevStage(
           session: session,
@@ -476,6 +476,8 @@ Widget _jevLine(
       '${session.jevBackboneLayers} camadas · ${session.jevFrames.length} quadros'
     else if (session.jevFrames.isNotEmpty)
       'pintura ${session.jevFrames.length}/${session.jevFrameSlots}'
+    else if (session.jevRevising)
+      '${session.jevPass}ª passada'
     else if (session.jevCodes != null)
       '128 códigos'
     else

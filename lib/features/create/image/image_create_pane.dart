@@ -296,10 +296,8 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
                     context,
                     result: shown.result,
                     prompt: shown.prompt,
-                    recipeLabel:
-                        catalog.selectedVariant?.packId == shown.result.modelId
-                        ? catalog.selectedRecipe?.label
-                        : null,
+                    // O modo que fez esta imagem, e não o que está escolhido agora.
+                    recipeLabel: catalog.recipeOf(shown.result)?.label,
                     onUseSeed: () => draft.setLockedSeed(shown.result.seed!),
                     // O processo fica em memória até a próxima geração: dá para revê-lo
                     // enquanto a sessão desta imagem existir e o resumo estiver recolhido.
@@ -327,13 +325,20 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
                       ? NoticeTone.error
                       : NoticeTone.info,
                   actionLabel: controller.errorCode == 'MODEL_NOT_INSTALLED'
-                      ? 'Abrir Modelos'
+                      ? (catalog.hasModelChoice
+                            ? 'Abrir Modelos'
+                            : 'Detalhes do modelo')
                       : null,
                   onAction: widget.onOpenModels,
                 ),
               ],
               const SizedBox(height: LumenSpace.x3),
               Composer(
+                // O campo de texto mora aqui, e as ações da imagem, a faixa da sessão e os avisos
+                // vêm e vão antes dele (o teclado aberto tira as duas primeiras). Sem a chave, a
+                // lista o reconheceria só pela posição: ele seria refeito quando o teclado sobe,
+                // perderia o foco e o teclado desceria logo depois de aparecer.
+                key: const ValueKey('create-composer'),
                 draft: draft,
                 focusNode: _focus,
                 enabled: !busy,
@@ -343,7 +348,7 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
                 photoLabel: draft.hasPhoto
                     ? photoChipLabel(
                         draft,
-                        onePass: catalog.selectedCard?.isOnePass ?? false,
+                        jeveration: catalog.selectedCard?.isJeveration ?? false,
                       )
                     : null,
                 onPhoto: () => showPhotoSheet(context, draft),

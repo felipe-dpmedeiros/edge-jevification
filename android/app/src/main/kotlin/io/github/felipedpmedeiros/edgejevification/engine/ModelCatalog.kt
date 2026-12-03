@@ -132,9 +132,9 @@ internal object ModelCatalog {
 
     val jeveration = ImagePack(
         id = JEVERATION_ID,
-        name = "Jeveration · 512 px · uma passada",
+        name = "Jeveration · 512 px",
         shortName = "Jeveration",
-        description = "Gera a imagem numa passada só, sem difusão: o Qwen3.5-4B lê o prompt e 128 tokens de decisão, uma cabeça escolhe 128 códigos e um decodificador ViT pinta 512 × 512. Cerca de 15 s num celular com 4 núcleos rápidos, prompts em inglês. Pico de ~5 GB de RAM.",
+        description = "Gera a imagem sem difusão: o Qwen3.5-4B lê o prompt e 128 tokens de decisão, uma cabeça escolhe 128 códigos e um decodificador ViT pinta 512 × 512. Cerca de 11 s num celular com 4 núcleos rápidos (17 s com a segunda passada do modo Refinado), prompts em inglês. Pico de ~4 GB de RAM.",
         tier = "fast",
         family = ModelFamily.JEVERATION,
         artifacts = listOf(jevBackbone, jevLora, jevHeads),
