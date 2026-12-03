@@ -165,3 +165,42 @@ String localizedGenerationMessage(
     _ => l10n.generationFailedCode(code),
   };
 }
+
+/// Mensagens de erro do host Android (Kotlin), que chegam em português. Em português valem como vieram;
+/// nos outros idiomas o código decide o texto, e um código desconhecido cai na mensagem genérica.
+String localizedHostError(AppLocalizations l10n, String code, String? message) {
+  if (l10n.localeName == 'pt' && message != null && message.isNotEmpty) {
+    return message;
+  }
+  return switch (code) {
+    'EMPTY_PROMPT' => l10n.describeBeforeGenerating,
+    'MODEL_NOT_INSTALLED' => l10n.modelRequiredForGeneration,
+    'GENERATION_CANCELLED' => l10n.generationCancelled,
+    'PROMPT_BLOCKED' => l10n.promptBlocked,
+    'WORKER_DIED' => l10n.workerStopped,
+    'INSUFFICIENT_STORAGE' => l10n.hostErrorStorage,
+    'GENERATION_BUSY' ||
+    'INSTALL_BUSY' ||
+    'MODEL_INSTALLING' ||
+    'WORKER_BUSY' => l10n.hostErrorBusy,
+    'INVALID_PATH' ||
+    'INVALID_SOURCE' ||
+    'SOURCE_NOT_FOUND' ||
+    'DECODE_FAILED' ||
+    'ORIENTATION_FAILED' ||
+    'PICK_READ_FAILED' ||
+    'EMPTY_OUTPUT' => l10n.hostErrorFile,
+    'SOURCE_TOO_LARGE' => l10n.hostErrorTooLarge,
+    'EXPORT_FAILED' || 'SAVE_FAILED' => l10n.hostErrorExport,
+    'OUT_OF_MEMORY' => l10n.hostErrorMemory,
+    'PICK_UNAVAILABLE' || 'PICK_IN_PROGRESS' => l10n.hostErrorPicker,
+    _ => l10n.hostErrorGeneric(code),
+  };
+}
+
+extension LocalizedLicense on LicenseInfo {
+  /// A nota da licença do Jeveration vem do catálogo em português; os outros textos ficam como estão.
+  String? localizedNote(AppLocalizations l10n) => note == null
+      ? null
+      : (note!.startsWith('Pesos do Jeveration') ? l10n.jevLicenseNote : note);
+}

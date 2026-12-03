@@ -141,7 +141,10 @@ class ModelDetailsPage extends StatelessWidget {
                 ),
                 if (card.license.note != null) ...[
                   const SizedBox(height: 8),
-                  Text(card.license.note!, style: text.bodySmall),
+                  Text(
+                    card.license.localizedNote(context.l10n)!,
+                    style: text.bodySmall,
+                  ),
                 ],
                 if (card.license.attribution != null) ...[
                   const SizedBox(height: 8),
@@ -281,7 +284,11 @@ class ModelDetailsPage extends StatelessWidget {
       );
     } on PlatformException catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(error.message ?? error.code)),
+        SnackBar(
+          content: Text(
+            localizedHostError(l10n, error.code, error.message),
+          ),
+        ),
       );
     }
   }
@@ -320,7 +327,11 @@ class ModelDetailsPage extends StatelessWidget {
       );
     } on PlatformException catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(error.message ?? error.code)),
+        SnackBar(
+          content: Text(
+            localizedHostError(l10n, error.code, error.message),
+          ),
+        ),
       );
     }
   }
@@ -518,7 +529,11 @@ class _OptionRow extends StatelessWidget {
       );
     } on PlatformException catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(error.message ?? error.code)),
+        SnackBar(
+          content: Text(
+            localizedHostError(l10n, error.code, error.message),
+          ),
+        ),
       );
     }
   }

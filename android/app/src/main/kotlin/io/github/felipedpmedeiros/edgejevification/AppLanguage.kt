@@ -9,9 +9,11 @@ internal fun Context.appLanguageContext(): Context {
     // SettingsStore uses the legacy shared_preferences plugin and its default Flutter prefix.
     val stored = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         .getString("flutter.ej.v1.language", null)
-    val code = when (stored) {
-        "en", "es" -> stored
-        else -> "pt-BR"
+    // Sem escolha salva, o idioma do celular (pt, es ou en; qualquer outro vira inglês), como no Flutter.
+    val code = when (stored ?: resources.configuration.locales[0].language) {
+        "pt" -> "pt-BR"
+        "es" -> "es"
+        else -> "en"
     }
     val configuration = Configuration(resources.configuration)
     configuration.setLocale(Locale.forLanguageTag(code))

@@ -125,9 +125,20 @@ class EdgeJevificationApp extends StatefulWidget {
 class _EdgeJevificationAppState extends State<EdgeJevificationApp> {
   /// A home terminou de montar o inventário inicial. A abertura fica no ar até aqui (com teto).
   bool _ready = false;
-  late String _language = AppLocalizations.supportedLocales
-      .map((locale) => locale.languageCode)
-      .firstWhere((code) => code == widget.store?.language, orElse: () => 'pt');
+  late String _language = _initialLanguage(widget.store);
+
+  /// O que a pessoa escolheu; sem escolha, o idioma do celular (português, inglês ou espanhol), e inglês
+  /// para qualquer outro. Escolher nos ajustes grava e passa a valer sobre o do celular.
+  static String _initialLanguage(SettingsStore? store) {
+    final supported = AppLocalizations.supportedLocales
+        .map((locale) => locale.languageCode)
+        .toList();
+    final saved = store?.savedLanguage;
+    if (saved != null && supported.contains(saved)) return saved;
+    final device =
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    return supported.contains(device) ? device : 'en';
+  }
 
   void _setLanguage(String language) {
     if (_language == language) return;

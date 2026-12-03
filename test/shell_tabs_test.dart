@@ -72,12 +72,41 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'sem escolha, o app segue o idioma do celular e inglês é o resto',
+    (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+      for (final (device, expected) in [
+        (const Locale('pt', 'PT'), 'Criar'),
+        (const Locale('es', 'MX'), 'Crear'),
+        (const Locale('en', 'GB'), 'Create'),
+        (const Locale('fr', 'FR'), 'Create'),
+      ]) {
+        tester.platformDispatcher.localeTestValue = device;
+        final store = SettingsStore.memory();
+        await tester.pumpWidget(EdgeJevificationApp(store: store));
+        await tester.pumpAndSettle();
+        expect(tab(expected), findsOneWidget, reason: '$device');
+        // Seguir o celular não grava nada: só uma escolha nos ajustes grava.
+        expect(store.savedLanguage, isNull, reason: '$device');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
   testWidgets('troca o idioma com as telas abertas e mantém ao reabrir', (
     tester,
   ) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.platformDispatcher.localeTestValue = const Locale('pt', 'BR');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     final store = SettingsStore.memory();
     await tester.pumpWidget(EdgeJevificationApp(store: store));
     await tester.pumpAndSettle();

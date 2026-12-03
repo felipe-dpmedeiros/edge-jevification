@@ -1563,5 +1563,21 @@
         "type": "Object"
       }
     }
-  }
+  },
+  "hostErrorStorage": "Não há espaço livre suficiente no aparelho para este download.",
+  "hostErrorBusy": "O app está ocupado com outra tarefa. Tente de novo quando ela terminar.",
+  "hostErrorFile": "Não foi possível ler ou encontrar o arquivo da imagem.",
+  "hostErrorTooLarge": "A imagem é grande demais para ser aberta.",
+  "hostErrorExport": "Não foi possível salvar a imagem na galeria do aparelho.",
+  "hostErrorMemory": "O aparelho ficou sem memória. Feche outros apps e tente de novo.",
+  "hostErrorPicker": "Não foi possível abrir o seletor de fotos.",
+  "hostErrorGeneric": "Algo deu errado ({arg1}).",
+  "@hostErrorGeneric": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "jevLicenseNote": "Pesos do Jeveration e backbone Qwen3.5-4B sob Apache-2.0. Qualidade de rascunho; entende só inglês."
 }

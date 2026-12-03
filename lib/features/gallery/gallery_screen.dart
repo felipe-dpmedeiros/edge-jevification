@@ -9,6 +9,7 @@ import '../../core/formatting.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/studio_widgets.dart';
 import 'image_viewer.dart';
+import '../../l10n/domain_copy.dart';
 import '../../l10n/localization.dart';
 
 /// A Galeria: imagens em grade com o título fora da miniatura. Tocar numa imagem abre o
@@ -235,7 +236,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
     } on PlatformException catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message ?? context.l10n.saveFailed)),
+        SnackBar(
+          content: Text(
+            localizedHostError(context.l10n, error.code, error.message),
+          ),
+        ),
       );
     }
   }
@@ -246,7 +251,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
     } on PlatformException catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message ?? context.l10n.sharingFailed)),
+        SnackBar(
+          content: Text(
+            localizedHostError(context.l10n, error.code, error.message),
+          ),
+        ),
       );
     }
   }
@@ -290,7 +299,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
       return deleted;
     } on PlatformException catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(error.message ?? l10n.deleteImageFailed)),
+        SnackBar(
+          content: Text(localizedHostError(l10n, error.code, error.message)),
+        ),
       );
       return false;
     }
@@ -477,7 +488,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
                                   messenger.showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        error.message ?? l10n.saveFailed,
+                                        localizedHostError(
+                                          l10n,
+                                          error.code,
+                                          error.message,
+                                        ),
                                       ),
                                     ),
                                   );

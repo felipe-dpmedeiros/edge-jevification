@@ -118,6 +118,9 @@ class SettingsStore {
 
   String get language => _readString(languageKey) ?? 'pt';
 
+  /// O idioma que a pessoa escolheu nos ajustes; nulo enquanto ela não escolheu (o app segue o do celular).
+  String? get savedLanguage => _readString(languageKey);
+
   void saveLanguage(String language) => _writeString(languageKey, language);
 
   static const generationKey = 'ej.v1.generation';

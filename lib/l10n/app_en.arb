@@ -520,5 +520,21 @@
   "modelRequiredForGeneration": "Download the model before generating.",
   "promptBlocked": "The local content filter blocked the prompt.",
   "workerStopped": "The system stopped the AI process.",
-  "generationFailedCode": "Generation failed ({arg1})."
+  "generationFailedCode": "Generation failed ({arg1}).",
+  "hostErrorStorage": "There is not enough free storage on the device for this download.",
+  "hostErrorBusy": "The app is busy with another task. Try again when it finishes.",
+  "hostErrorFile": "The image file could not be read or found.",
+  "hostErrorTooLarge": "The image is too large to open.",
+  "hostErrorExport": "The image could not be saved to the device's gallery.",
+  "hostErrorMemory": "The device ran out of memory. Close other apps and try again.",
+  "hostErrorPicker": "The photo picker could not be opened.",
+  "hostErrorGeneric": "Something went wrong ({arg1}).",
+  "@hostErrorGeneric": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "jevLicenseNote": "Jeveration weights and the Qwen3.5-4B backbone under Apache-2.0. Draft quality; understands English only."
 }
