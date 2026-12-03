@@ -13,6 +13,7 @@ import 'hold_to_cancel.dart';
 import 'jev_stage.dart';
 import 'jev_words.dart';
 import 'run_format.dart';
+import '../../../l10n/localization.dart';
 
 /// A tela de run: o que a geração está fazendo, do começo ao fim.
 ///
@@ -216,7 +217,7 @@ class _RunViewState extends State<RunView> with TickerProviderStateMixin {
 
   Widget _handle() => Semantics(
     button: true,
-    label: 'Mostrar ou recolher as leituras',
+    label: context.l10n.toggleReadings,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _toggleDetails,
@@ -290,12 +291,12 @@ class _Header extends StatelessWidget {
     final title = switch (session.status) {
       RunStatus.running when session.animates => 'Animando a foto',
       RunStatus.running => switch (session.kind) {
-        'reference' => 'Gerando com a foto',
-        _ => 'Gerando',
+        'reference' => context.l10n.generatingWithPhoto,
+        _ => context.l10n.generating,
       },
-      RunStatus.done => 'Pronta',
-      RunStatus.failed => 'Falhou',
-      RunStatus.cancelled => 'Cancelada',
+      RunStatus.done => context.l10n.runReady,
+      RunStatus.failed => context.l10n.runFailed,
+      RunStatus.cancelled => context.l10n.runCancelled,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -328,12 +329,12 @@ class _Header extends StatelessWidget {
             if (onClose != null)
               IconButton(
                 onPressed: onClose,
-                tooltip: 'Recolher o processo',
+                tooltip: context.l10n.collapseProcess,
                 // O Android não lê a dica como nome do botão: o rótulo vai no ícone.
-                icon: const Icon(
+                icon: Icon(
                   Icons.unfold_less_rounded,
                   size: 20,
-                  semanticLabel: 'Recolher o processo',
+                  semanticLabel: context.l10n.collapseProcess,
                 ),
                 color: LumenColors.muted,
                 visualDensity: VisualDensity.compact,
@@ -356,7 +357,7 @@ class _Header extends StatelessWidget {
         if (session.isRunning && session.lowMemory != null) ...[
           const SizedBox(height: LumenSpace.x1),
           Text(
-            _lowMemoryText(session.lowMemory!),
+            _lowMemoryText(context, session.lowMemory!),
             style: text.bodySmall?.copyWith(color: LumenColors.amber),
           ),
         ],
@@ -364,13 +365,15 @@ class _Header extends StatelessWidget {
     );
   }
 
-  static String _lowMemoryText(RunNotice notice) {
+  static String _lowMemoryText(BuildContext context, RunNotice notice) {
     final freed = notice.reclaimedMb >= 64
-        ? ' O app devolveu ${formatMegabytes(notice.reclaimedMb)} antes de começar.'
+        ? context.l10n.memoryFreedNotice(formatMegabytes(notice.reclaimedMb))
         : '';
-    return 'Memória curta: ${formatMegabytes(notice.availableMb)} livres para um pico de '
-        '${formatMegabytes(notice.expectedMb)}. O Android vai comprimir memória e a geração '
-        'demora mais; fechar outros apps ajuda.$freed';
+    return context.l10n.lowMemoryRun(
+      formatMegabytes(notice.availableMb),
+      formatMegabytes(notice.expectedMb),
+      freed,
+    );
   }
 }
 
@@ -473,32 +476,46 @@ Widget _jevLine(
 ) {
   final done = session.status == RunStatus.done;
   final used = session.memoryUsedMb;
-  final words = JevWords(session);
+  final words = JevWords(session, context.l10n);
   final parts = [
     if (done)
       words.animated
-          ? '${words.layersDone(session.jevBackboneLayers)} · GIF de ${session.jevDecoderLayers} quadros'
-          : '${session.jevBackboneLayers} camadas · ${session.jevFrames.length} quadros'
+          ? context.l10n.gifLayerSummary(
+              words.layersDone(session.jevBackboneLayers),
+              session.jevDecoderLayers,
+            )
+          : context.l10n.layerFrameSummary(
+              session.jevBackboneLayers,
+              session.jevFrames.length,
+            )
     // Outro efeito na mesma foto começa direto nos quadros.
     else if (session.jevFrames.isNotEmpty || words.reused)
       '${words.framesLabel} ${session.jevFrames.length}/${session.jevFrameSlots}'
     else if (session.jevRevising)
-      '${session.jevPass}ª passada'
+      context.l10n.passNumber(session.jevPass)
     else if (session.jevCodes != null)
       words.codesLine(session.jevCodes!)
     else
-      'camada ${session.jevLayers.length}/${session.jevBackboneLayers}',
+      context.l10n.layerFraction(
+        session.jevLayers.length,
+        session.jevBackboneLayers,
+      ),
     // A leitura densa é contínua: num efeito animado não há confiança para mostrar.
     if (session.jevCodes != null && !words.animated)
-      'confiança ${(session.jevCodes!.meanValue * 100).round()}%',
+      context.l10n.confidencePercent(
+        (session.jevCodes!.meanValue * 100).round(),
+      ),
     if (telemetry != null && telemetry.cpuCoresTotal > 0)
       done
-          ? 'pico ${formatDecimal(telemetry.cpuPeakCores)}/${telemetry.cpuCoresTotal}'
+          ? context.l10n.peakCpuFraction(
+              formatDecimal(telemetry.cpuPeakCores),
+              telemetry.cpuCoresTotal,
+            )
           : 'CPU ${formatDecimal(telemetry.cpuCores)}/${telemetry.cpuCoresTotal}',
     if (done && used != null)
-      '${formatMegabytes(used)} usados'
+      context.l10n.memoryUsed(formatMegabytes(used))
     else if (telemetry != null && telemetry.memoryAvailableMb > 0)
-      '${formatMegabytes(telemetry.memoryAvailableMb)} livres',
+      context.l10n.memoryFree(formatMegabytes(telemetry.memoryAvailableMb)),
   ];
   return Text(
     parts.join(' · '),
@@ -532,22 +549,22 @@ class _Footer extends StatelessWidget {
         final plan = telemetry?.appliedPlan;
         if (plan != null && plan.isNotEmpty) parts.add(plan);
         final peak = telemetry?.cpuPeakCores ?? 0;
-        if (peak > 0) parts.add('pico de ${formatDecimal(peak)} núcleos');
+        if (peak > 0) parts.add(context.l10n.peakCores(formatDecimal(peak)));
         final used = session.memoryUsedMb;
         if (used != null) {
           parts.add(
             used < 64
-                ? 'consumo desde o início abaixo de 64 MB (pesos já residentes)'
-                : 'consumo desde o início ${formatMegabytes(used)}',
+                ? context.l10n.lowAdditionalMemory
+                : context.l10n.memoryUsedSinceStart(formatMegabytes(used)),
           );
         }
         final peakMb =
             session.result?.peakMemoryMb ?? telemetry?.peakPssMb ?? 0;
-        if (peakMb > 0) parts.add('pico do motor ${formatMegabytes(peakMb)}');
+        if (peakMb > 0) {
+          parts.add(context.l10n.enginePeakValue(formatMegabytes(peakMb)));
+        }
         return Text(
-          parts.isEmpty
-              ? 'medindo o que a geração usa do aparelho'
-              : parts.join(' · '),
+          parts.isEmpty ? context.l10n.measuringUsage : parts.join(' · '),
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
             color: LumenColors.faint,
             letterSpacing: 0.2,

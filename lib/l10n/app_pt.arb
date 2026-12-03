@@ -1,0 +1,1583 @@
+{
+  "@@locale": "pt",
+  "cancel": "Cancelar",
+  "create": "Criar",
+  "settings": "Ajustes",
+  "noPrompt": "Sem descrição",
+  "promptHint": "Descreva a imagem (em inglês funciona melhor)…",
+  "improving": "Melhorando…",
+  "improve": "Melhorar",
+  "usePhoto": "Usar foto",
+  "useAPhoto": "Usar uma foto",
+  "style": "Estilo",
+  "removeStyle": "Tirar o estilo",
+  "removePhoto": "Tirar a foto",
+  "photoComponentMissing": "Falta baixar um componente para usar a foto.",
+  "loading": "Carregando…",
+  "chooseModel": "Escolher modelo",
+  "modelNotDownloaded": "Modelo {arg1}, não baixado. Trocar modelo",
+  "@modelNotDownloaded": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "changeModelLabel": "Modelo {arg1}. Trocar modelo",
+  "@changeModelLabel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "fixedFormatLabel": "Formato fixo 512 por 512, prompts em inglês. Ver detalhes",
+  "changeFormatLabel": "Formato {arg1}. Trocar formato",
+  "@changeFormatLabel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "changeModeLabel": "Modo {arg1}, {arg2}. Trocar modo",
+  "@changeModeLabel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "fixedSeedValue": "Semente fixa {arg1}",
+  "@fixedSeedValue": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "randomSeedEachImage": "Semente sorteada a cada imagem",
+  "changeFixedSeed": "Semente fixa {arg1}. Mudar",
+  "@changeFixedSeed": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "changeRandomSeed": "Semente: sortear. Mudar",
+  "anotherEffect": "Outro efeito",
+  "share": "Compartilhar",
+  "export": "Exportar",
+  "details": "Detalhes",
+  "edit": "Editar",
+  "variation": "Variação",
+  "moreActions": "Mais ações",
+  "editWithJeveration": "Editar com o Jeveration",
+  "exportToPhotos": "Exportar para Fotos",
+  "detailsAndTimings": "Detalhes e tempos",
+  "more": "Mais",
+  "sessionResult": "Resultado {arg1} desta sessão",
+  "@sessionResult": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "resultWithPrompt": "Resultado: {arg1}",
+  "@resultWithPrompt": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "withModelSuffix": " com {arg1}",
+  "@withModelSuffix": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "readyToGenerate": "Pronto para gerar{arg1}",
+  "@readyToGenerate": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "latestGif": "Último GIF · {arg1} × {arg2}",
+  "@latestGif": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "latestImage": "Última imagem · {arg1} × {arg2}",
+  "@latestImage": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "startWithModel": "Comece por um modelo",
+  "offlineModels": "Os modelos rodam neste aparelho, sem internet depois do download.",
+  "downloadingPercent": "Baixando {arg1}%",
+  "@downloadingPercent": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadSize": "Baixar {arg1}",
+  "@downloadSize": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "viewModels": "Ver modelos",
+  "modelDetails": "Detalhes do modelo",
+  "exampleGreenhouse": "Estufa de vidro ao amanhecer",
+  "examplePortrait": "Retrato com luz de janela",
+  "examplePoster": "Cartaz com texto",
+  "exampleNeon": "Cidade neon na chuva",
+  "whatToSee": "O que você quer ver?",
+  "describeOrExample": "Descreva embaixo ou comece por uma ideia.",
+  "format": "Formato",
+  "fixedFormatExplanation": "Prompts em inglês · 512×512. O Jeveration pinta sempre um quadrado de 512 px; proporção e tamanho não mudam.",
+  "sizesForModel": "Tamanhos que o {arg1} aceita.",
+  "@sizesForModel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "aspectRatio": "Proporção",
+  "size": "Tamanho",
+  "exactSize": "Tamanho exato",
+  "pixelDimensions": "Largura e altura em pixels",
+  "width": "Largura",
+  "height": "Altura",
+  "sizeLimits": "Múltiplos de {arg1} px, de {arg2} a {arg3}. Vai gerar {arg4} × {arg5}.",
+  "@sizeLimits": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      },
+      "arg3": {
+        "type": "Object"
+      },
+      "arg4": {
+        "type": "Object"
+      },
+      "arg5": {
+        "type": "Object"
+      }
+    }
+  },
+  "tightMemory": "memória no limite",
+  "unlikelyToFit": "não deve caber",
+  "chooseModelFirst": "Escolha um modelo primeiro.",
+  "describeBeforeGenerating": "Descreva a imagem antes de gerar.",
+  "describeInEnglish": "Descreva, em inglês, a imagem que deve sair.",
+  "modelStillDownloading": "{arg1} ainda está baixando",
+  "@modelStillDownloading": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "modelNotOnDevice": "{arg1} não está neste aparelho",
+  "@modelNotOnDevice": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadToGenerate": "Nada foi gerado. Baixe o modelo para usá-lo.",
+  "downloadOrSwitch": "Nada foi gerado. Baixe o modelo, ou troque para um que já está aqui.",
+  "viewDownload": "Ver o download ({arg1}%)",
+  "@viewDownload": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadAndGenerateSize": "Baixar {arg1} e gerar",
+  "@downloadAndGenerateSize": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "switchModel": "Trocar para {arg1}",
+  "@switchModel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "generatesAfterDownload": "Baixando {arg1}. A imagem sai quando o download terminar.",
+  "@generatesAfterDownload": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "modelCannotUsePhoto": "{arg1} não vai usar a foto assim",
+  "@modelCannotUsePhoto": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "photoAddonMissing": "Falta \"{arg1}\" neste aparelho ({arg2}).",
+  "@photoAddonMissing": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "modeCannotUsePhoto": "Este modelo não usa a foto neste modo.",
+  "downloadAndGenerateAddon": "Baixar {arg1} e gerar",
+  "@downloadAndGenerateAddon": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "switchAlternativeModel": "Trocar para {arg1}",
+  "@switchAlternativeModel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "generateWithoutPhoto": "Gerar sem a foto",
+  "addonDownloading": "Baixando o que falta. A imagem sai quando terminar.",
+  "imageMayNotFit": "Esse tamanho não deve caber",
+  "imageMemoryWarning": "{arg1} × {arg2} tem pico estimado de {arg3} e o sistema tem {arg4} livres. O Android costuma encerrar o processo de IA nessa situação, depois do tempo de carregamento.",
+  "@imageMemoryWarning": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      },
+      "arg3": {
+        "type": "Object"
+      },
+      "arg4": {
+        "type": "Object"
+      }
+    }
+  },
+  "chooseAnotherSize": "Escolher outro tamanho",
+  "tryAnyway": "Tentar assim mesmo",
+  "modelReady": "{arg1} pronto para usar.",
+  "@modelReady": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "exportFailed": "Não foi possível exportar.",
+  "exportedToPhotos": "Exportada para Fotos › EdgeJevification.",
+  "shareFailed": "Não foi possível compartilhar.",
+  "generating": "Gerando",
+  "improvingPrompt": "Melhorando a descrição",
+  "checkingModel": "Verificando o modelo",
+  "downloadAndGenerate": "Baixar e gerar",
+  "animate": "Animar",
+  "generate": "Gerar",
+  "openModels": "Abrir Modelos",
+  "selectModelTitle": "Escolha o modelo",
+  "noModelOnDevice": "Nenhum modelo neste aparelho ainda.",
+  "modelStorageSummary": "{arg1} neste aparelho · {arg2} livres",
+  "@modelStorageSummary": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "onThisDevice": "Neste aparelho",
+  "availableToDownload": "Para baixar",
+  "seeAllModels": "Ver todos em Modelos",
+  "done": "Pronto",
+  "timeNotMeasured": "tempo não medido",
+  "defaultEncoder": "Encoder padrão",
+  "download": "Baixar",
+  "editPhotoDescription": "O modelo lê a foto e segue a sua instrução.",
+  "basePhotoDescription": "A imagem parte da foto; você decide quanto muda.",
+  "combinePhotosDescription": "Duas ou três fotos numa instrução só.",
+  "downloadStatus": "baixar",
+  "unavailable": "indisponível",
+  "addPhotoToCombine": "Adicione outra foto para combinar.",
+  "photoAddonDownloading": "Baixando: {arg1}%. A foto funciona quando terminar.",
+  "@photoAddonDownloading": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "theModel": "o modelo",
+  "downloadPhotoDependency": "Falta baixar \"{arg1}\" neste aparelho.",
+  "@downloadPhotoDependency": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "usePhotoPurpose": "usar foto",
+  "modelDoesNotUsePhoto": "Este modelo não usa foto assim.",
+  "switchToPhotoModel": "Trocar para {arg1}",
+  "@switchToPhotoModel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "withModel": "Com {arg1}.",
+  "@withModel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "howToUse": "Como usar",
+  "remakePhoto": "Refaz a foto numa das tarefas abaixo.",
+  "photoTask": "O que fazer com a foto",
+  "changeAmount": "Quanto mudar",
+  "photoStrengthDescription": "Pouco mantém a foto; muito usa só as cores e a composição.",
+  "animateGif": "Animar (GIF)",
+  "taskWithPrompt": "{arg1} Escreva a descrição em inglês.",
+  "@taskWithPrompt": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "taskGifWithoutPrompt": "{arg1} Sai um GIF; a descrição não é usada.",
+  "@taskGifWithoutPrompt": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "taskWithoutPrompt": "{arg1} A descrição não é usada.",
+  "@taskWithoutPrompt": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeThisPhoto": "Tirar esta foto",
+  "choose": "Escolher",
+  "add": "Adicionar",
+  "photoBasePercent": "Base · {arg1}%",
+  "@photoBasePercent": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "combineCount": "Combinar {arg1}",
+  "@combineCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "improvedPrompt": "Descrição melhorada",
+  "improvedLocally": "Feita no aparelho em {arg1} s.",
+  "@improvedLocally": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "previousPrompt": "Antes: {arg1}",
+  "@previousPrompt": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "use": "Usar",
+  "discard": "Descartar",
+  "styleExplanation": "Acrescenta uma descrição em inglês ao fim do texto.",
+  "noStyle": "Sem estilo",
+  "seed": "Semente",
+  "seedExplanation": "A mesma semente com o mesmo texto e modelo repete a imagem.",
+  "randomize": "Sortear",
+  "lock": "Fixar",
+  "fixedSeed": "Semente fixa",
+  "useLastSeed": "Usar a da última imagem ({arg1})",
+  "@useLastSeed": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "generationMode": "Modo de geração",
+  "jevModeExplanation": "Sem passos de difusão, CFG nem prompt negativo. Prompts em inglês · 512×512.",
+  "experimentalLower": "experimental",
+  "notMeasured": "não medido",
+  "model": "Modelo",
+  "loopingGif": "GIF em laço",
+  "passes": "Passadas",
+  "totalTime": "Tempo total",
+  "timeByStage": "Por etapa",
+  "ranOn": "Onde rodou",
+  "peakMemory": "Pico de memória",
+  "timingsCopied": "Tempos da geração copiados.",
+  "copyTimings": "Copiar tempos",
+  "revisitRun": "Rever o processo",
+  "lockThisSeed": "Fixar esta semente",
+  "editIntro": "Uma foto, seis jeitos de refazer e três de animar.",
+  "gifLoopDescription": "Sai um GIF de 512 × 512 que se repete a cada 2,4 s.",
+  "imageContents": "O que a imagem deve mostrar",
+  "editPromptExample": "Em inglês: a white puppy in a field of yellow flowers",
+  "drawingHelp": "A foto deve ser um desenho: traços brancos num fundo preto.",
+  "depthHelp": "Vale uma foto comum: o modelo estima a profundidade antes. Um mapa de profundidade (claro é perto, escuro é longe) também serve.",
+  "pickPhoto": "Escolha uma foto",
+  "describeImage": "Descreva a imagem",
+  "animateWithTask": "Animar · {arg1}",
+  "@animateWithTask": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "editWithTask": "Editar · {arg1}",
+  "@editWithTask": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "gifTimeEstimate": "O primeiro GIF de uma foto leva ~1 min num celular com 4 núcleos rápidos; outro efeito na mesma foto, de 1 a 25 s. A passada aparece ao vivo em Criar.",
+  "editTimeEstimate": "A primeira edição de uma foto leva ~30 s num celular com 4 núcleos rápidos; outra versão da mesma foto e tarefa, ~12 s. A passada aparece ao vivo em Criar.",
+  "choosePhoto": "Escolher uma foto",
+  "photoCropInfo": "Ela é recortada no quadrado do centro (512 × 512).",
+  "changePhoto": "Trocar foto",
+  "gallery": "Galeria",
+  "emptyGallery": "Nada por aqui ainda.",
+  "galleryIntro": "Gere ou edite uma imagem; tudo o que sair aparece aqui.",
+  "everythingOnDevice": "Tudo fica no aparelho.",
+  "galleryCount": "{arg1, plural, one{1 imagem} other{{arg1} imagens}} · tudo fica no aparelho",
+  "@galleryCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "int"
+      }
+    }
+  },
+  "viewDetails": "Ver detalhes",
+  "deleteImage": "Excluir imagem",
+  "couldNotSave": "Não foi possível salvar.",
+  "savedToPhotos": "Salvo em Imagens › EdgeJevification.",
+  "saveFailed": "Falha ao salvar.",
+  "sharingFailed": "Falha ao compartilhar.",
+  "deleteImageQuestion": "Excluir imagem?",
+  "deleteImageExplanation": "Esta imagem será removida do armazenamento privado do aplicativo.",
+  "delete": "Excluir",
+  "deletedFromGallery": "Imagem excluída da galeria.",
+  "couldNotDeleteImage": "Não foi possível excluir a imagem.",
+  "deleteImageFailed": "Falha ao excluir a imagem.",
+  "session": "Sessão",
+  "operations": "Operações",
+  "resolution": "Resolução",
+  "generationTime": "Tempo de geração",
+  "processing": "Processamento",
+  "animationDetails": "Detalhes da animação",
+  "imageDetails": "Detalhes da imagem",
+  "close": "Fechar",
+  "imagePreview": "Prévia da imagem",
+  "effect": "Efeito",
+  "prompt": "Prompt",
+  "recreate": "Recriar",
+  "promptCopied": "Prompt copiado.",
+  "copyPrompt": "Copiar prompt",
+  "save": "Salvar",
+  "animation": "Animação",
+  "imageEdit": "Edição",
+  "generatedImage": "Imagem gerada",
+  "openGalleryItem": "Abrir {arg1}; segure para mais opções",
+  "@openGalleryItem": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "editBadge": "EDIÇÃO",
+  "imageActions": "O que fazer com esta imagem.",
+  "copyToPictures": "Uma cópia em Imagens › EdgeJevification.",
+  "recreateDescription": "Abre Criar com a descrição, a semente e o modelo desta imagem.",
+  "copyDescription": "Copiar descrição",
+  "descriptionCopied": "Descrição copiada.",
+  "back": "Voltar",
+  "imagePosition": "{arg1} de {arg2}",
+  "@imagePosition": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "recreateEffect": "Recriar: o mesmo efeito em Editar",
+  "editThisImage": "Editar esta imagem",
+  "variationDescription": "Variação: mesma descrição, outra semente",
+  "reference": "Referência",
+  "referenceInCreate": "Usar como referência em Criar",
+  "moreImageActions": "Mais: exportar, recriar, copiar descrição",
+  "image": "Imagem",
+  "galleryImage": "Imagem da galeria",
+  "modelOutsideCatalog": "Modelo fora do catálogo",
+  "modelOutsideCatalogDescription": "Ele saiu do catálogo deste aparelho.",
+  "moreOptions": "Mais opções",
+  "forgetManifest": "Esquecer o manifesto",
+  "recommended": "Recomendado",
+  "available": "Disponível",
+  "experimental": "Experimental",
+  "onDeviceSize": "No aparelho · {arg1}",
+  "@onDeviceSize": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsSize": "Baixa {arg1}",
+  "@downloadsSize": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "capabilities": "Capacidades",
+  "onDeviceTiming": "Tempo neste aparelho",
+  "license": "Licença",
+  "options": "Opções",
+  "components": "Componentes",
+  "technicalData": "Dados técnicos",
+  "removeFromDevice": "Remover do aparelho",
+  "useInCreate": "Usar em Criar",
+  "cancelModelDownload": "Baixando {arg1} % · Cancelar",
+  "@cancelModelDownload": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "anotherDownload": "Outro download em andamento",
+  "downloadModelSize": "Baixar {arg1}",
+  "@downloadModelSize": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadProgressNotice": "Baixando. O progresso aparece aqui e na notificação.",
+  "removeModelQuestion": "Remover {arg1}?",
+  "@removeModelQuestion": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeSharedFilesDescription": "Os arquivos que outro modelo instalado também usa ficam no aparelho. Dá para baixar de novo depois.",
+  "removedModel": "{arg1} removido; {arg2} liberados.",
+  "@removedModel": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "forgetModelQuestion": "Esquecer {arg1}?",
+  "@forgetModelQuestion": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "forgetManifestDescription": "O manifesto e os arquivos que só este pacote usa são apagados.",
+  "forgetPackage": "Esquecer o pacote",
+  "packageForgotten": "Pacote esquecido.",
+  "packageForgottenFreed": "Pacote esquecido; {arg1} liberados.",
+  "@packageForgottenFreed": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "sameWeightsPrecision": "Os mesmos pesos em {arg1}",
+  "@sameWeightsPrecision": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "precision": "Precisão {arg1}",
+  "@precision": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "precisionWeights": "Pesos em {arg1}: mais fiéis e maiores que os padrão.",
+  "@precisionWeights": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "optionDownloading": "Baixando {arg1} %",
+  "@optionDownloading": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "onDevice": "No aparelho",
+  "remove": "Remover",
+  "removeOptionQuestion": "Remover {arg1}?",
+  "@removeOptionQuestion": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeOptionDescription": "Sai só o que esta opção usa ({arg1}). O resto de {arg2} continua.",
+  "@removeOptionDescription": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeOption": "Remover a opção",
+  "removedOption": "{arg1} removida; {arg2} liberados.",
+  "@removedOption": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "readyLower": "pronto",
+  "capabilityWithAddon": "com {arg1} (+{arg2})",
+  "@capabilityWithAddon": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "afterDownload": "depois de baixar",
+  "measuredEstimate": "{arg1} · medido ({arg2})",
+  "@measuredEstimate": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "estimatedTime": "{arg1} · estimativa",
+  "@estimatedTime": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "noTimeReference": "Sem tempo de referência para este modelo.",
+  "memoryPeak": "pico de memória {arg1}",
+  "@memoryPeak": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "actualTimeNotice": "o tempo de verdade aparece depois da primeira geração",
+  "onDeviceLower": "no aparelho",
+  "needsDownload": "falta baixar",
+  "sharedWith": "Compartilhado com {arg1}",
+  "@sharedWith": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "family": "Família",
+  "identifier": "Identificador",
+  "quantization": "Quantização",
+  "supportedSides": "Lados aceitos",
+  "modelDownloadNotice": "Baixando {arg1}. O progresso aparece aqui e na notificação.",
+  "@modelDownloadNotice": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "models": "Modelos",
+  "freeStorageSuffix": " · {arg1} livres",
+  "@freeStorageSuffix": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "storageSubtitle": "{arg1} em modelos{arg2}",
+  "@storageSubtitle": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "refresh": "Atualizar",
+  "catalogUnavailable": "O catálogo não respondeu",
+  "catalogRetryHint": "Tente atualizar em instantes.",
+  "tryAgain": "Tentar de novo",
+  "emptyModelCatalog": "Nenhum modelo de imagem ainda. Comece pelo recomendado abaixo.",
+  "oneExperimentalHidden": "1 experimental escondido · Ajustes",
+  "experimentalHidden": "{arg1} experimentais escondidos · Ajustes",
+  "@experimentalHidden": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "measuredHere": "Medido aqui",
+  "currentFormatEstimate": "{arg1}: {arg2} no formato atual",
+  "@currentFormatEstimate": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "inUseInCreate": "Em uso em Criar",
+  "modelDownloadPercent": "Baixando {arg1} %",
+  "@modelDownloadPercent": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadFailure": "Falhou: {arg1}",
+  "@downloadFailure": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "onDeviceOnly": "Só os do aparelho",
+  "cancelGeneration": "Cancelar a geração",
+  "holdOneSecond": "Segure por um segundo",
+  "keepHolding": "Continue segurando",
+  "holdToCancel": "Segurar para cancelar",
+  "revisionExplanation": "Revisão: o modelo mantém a metade dos códigos de que tinha mais certeza, pensa de novo e decide a outra metade outra vez.",
+  "revisedCodes": "Os 128 códigos depois da revisão. Brilho: a confiança em cada um.",
+  "thinkingTagPrefix": "PENSANDO · ",
+  "layerTag": "{arg1}camada {arg2}/{arg3}",
+  "@layerTag": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      },
+      "arg3": {
+        "type": "Object"
+      }
+    }
+  },
+  "reviewPassTag": "REVENDO · {arg1}ª PASSADA",
+  "@reviewPassTag": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "simulation": "SIMULAÇÃO",
+  "codesTag": "CÓDIGOS",
+  "firstPickTag": "1ª ESCOLHA",
+  "revisionTag": "REVISÃO",
+  "runTimeline": "Trilha da passada, {arg1}",
+  "@runTimeline": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "thinkTag": "PENSAR",
+  "decideTag": "DECIDIR",
+  "backToLive": "voltar ao vivo",
+  "backToEnd": "voltar ao fim",
+  "reviewLayer": "revendo a camada {arg1} de {arg2}",
+  "@reviewLayer": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "reviewPick": "revendo a {arg1}ª escolha",
+  "@reviewPick": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "reviewFrame": "revendo o quadro {arg1} de {arg2}",
+  "@reviewFrame": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "reviewFrameIndex": "revendo o quadro {arg1} de {arg2}",
+  "@reviewFrameIndex": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "passCount": "{arg1} passadas",
+  "@passCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "frameCount": "{arg1} quadros",
+  "@frameCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "layerCountProgress": "{arg1} de {arg2} camadas",
+  "@layerCountProgress": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "choosingAgain": "escolhendo de novo",
+  "thinkingAgain": "pensando de novo",
+  "waitingForModel": "aguardando o modelo",
+  "layerNumber": "camada {arg1} de {arg2}",
+  "@layerNumber": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "animatingLower": "animando",
+  "lastFrameNumber": "quadro {arg1} de {arg2}",
+  "@lastFrameNumber": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "frameNumber": "quadro {arg1} de {arg2}",
+  "@frameNumber": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "frameChange": "{arg1} · mudou {arg2}%",
+  "@frameChange": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "codesChanged": "trocou {arg1} de {arg2}",
+  "@codesChanged": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "load": "Carregar",
+  "think": "Pensar",
+  "decide": "Decidir",
+  "thinkLower": "pensar",
+  "framesLower": "quadros",
+  "confidenceLower": "confiança",
+  "cpuPeak": "pico de CPU",
+  "ramUsed": "RAM usada",
+  "enginePeak": "pico do motor",
+  "layer": "camada",
+  "pass": "passada",
+  "change": "mudança",
+  "queries": "consultas",
+  "freeRam": "RAM livre",
+  "loadingModel": "Carregando o modelo",
+  "noRunData": "Sem dados da passada",
+  "twoPassExplanation": "Duas passadas: 32 camadas pensam, a cabeça escolhe 128 códigos, o modelo revê os de menor confiança, 24 camadas pintam.",
+  "preparingWeights": "Preparando os pesos na primeira vez",
+  "prepareOnce": "Só acontece uma vez; as próximas gerações começam direto.",
+  "relief": "relevo",
+  "depth": "profundidade",
+  "theRelief": "o relevo",
+  "theDepth": "a profundidade",
+  "readingPhotoTag": "LENDO A FOTO",
+  "readingPromptTag": "LENDO O PROMPT",
+  "decidingMapTag": "DECIDINDO · {arg1}",
+  "@decidingMapTag": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "decidingCodesTag": "DECIDINDO · 128 CÓDIGOS",
+  "codesConfidenceTag": "{arg1} · CONFIANÇA {arg2}%",
+  "@codesConfidenceTag": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "imageDimensionsTag": "IMAGEM · {arg1}×{arg2}",
+  "@imageDimensionsTag": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "animatingTagPrefix": "ANIMANDO · ",
+  "frameTag": "{arg1}QUADRO {arg2}/{arg3}",
+  "@frameTag": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      },
+      "arg3": {
+        "type": "Object"
+      }
+    }
+  },
+  "paintingTagPrefix": "PINTANDO · ",
+  "layerProgressTag": "{arg1}CAMADA {arg2}/{arg3}",
+  "@layerProgressTag": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      },
+      "arg3": {
+        "type": "Object"
+      }
+    }
+  },
+  "denseQueriesCaption": "As 432 consultas densas, uma por pedaço da foto (24 × 18). Cor: o estado oculto de cada uma em 3 componentes principais. Contorno aceso: o quanto mudou nesta camada.",
+  "decisionTokensCaption": "Os 128 tokens de decisão, em 16 × 8. Cor: o estado oculto de cada um em 3 componentes principais. Contorno aceso: o quanto mudou nesta camada.",
+  "chosenCodesCaption": "Os 128 códigos que a cabeça escolheu no codebook. Brilho: a confiança em cada um.",
+  "reliefCaption": "O relevo que a cabeça leu em cada pedaço da foto: a cor diz para onde a superfície olha.",
+  "depthCaption": "A profundidade que a cabeça leu em cada pedaço da foto: claro e quente é perto, escuro é longe.",
+  "promptEntersModel": "O prompt entra no modelo junto com 128 tokens de decisão, ainda todos iguais.",
+  "reusedPhotoCaption": "Esta foto já passou pelo modelo: o motor usa {arg1} que leu nela e vai direto aos quadros.",
+  "@reusedPhotoCaption": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "photoEntersModel": "A foto entra no modelo junto com 432 consultas, uma por pedaço dela.",
+  "animateOutline": "A foto entra com 432 consultas: 32 camadas pensam, a cabeça lê {arg1} e o motor anima a foto.",
+  "@animateOutline": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "singlePassOutline": "Uma passada só: 32 camadas pensam, a cabeça escolhe 128 códigos, 24 camadas pintam.",
+  "animateTag": "ANIMAR",
+  "paintTag": "PINTAR",
+  "paint": "Pintar",
+  "photo": "Foto",
+  "textStage": "Texto",
+  "readingPhoto": "lendo a foto",
+  "readingPrompt": "lendo o prompt",
+  "readingMap": "lendo {arg1}",
+  "@readingMap": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "choosingCodes": "escolhendo os códigos",
+  "reviewingMap": "revendo {arg1}",
+  "@reviewingMap": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "reviewingCodes": "revendo os códigos",
+  "averageConfidence": "confiança média {arg1}%",
+  "@averageConfidence": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "surfaceQueryLegend": "{arg1} × {arg2} consultas · cor é a direção da superfície",
+  "@surfaceQueryLegend": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "depthQueryLegend": "{arg1} × {arg2} consultas · claro é perto",
+  "@depthQueryLegend": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "gifFrameLegend": "quadro {arg1} de {arg2} do GIF",
+  "@gifFrameLegend": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "decoderLayerLegend": "camada {arg1} do decodificador",
+  "@decoderLayerLegend": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "heightReadLegend": "altura: mudança · leitura · detalhe",
+  "heightConfidenceLegend": "altura: mudança · confiança · detalhe",
+  "layerCount": "{arg1} camadas",
+  "@layerCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "reliefAlreadyRead": "relevo já lido",
+  "depthAlreadyRead": "profundidade já lida",
+  "paintingLower": "pintura",
+  "codes128": "128 códigos",
+  "toggleReadings": "Mostrar ou recolher as leituras",
+  "generatingWithPhoto": "Gerando com a foto",
+  "runReady": "Pronta",
+  "runFailed": "Falhou",
+  "runCancelled": "Cancelada",
+  "collapseProcess": "Recolher o processo",
+  "memoryFreedNotice": " O app devolveu {arg1} antes de começar.",
+  "@memoryFreedNotice": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "lowMemoryRun": "Memória curta: {arg1} livres para um pico de {arg2}. O Android vai comprimir memória e a geração demora mais; fechar outros apps ajuda.{arg3}",
+  "@lowMemoryRun": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      },
+      "arg3": {
+        "type": "Object"
+      }
+    }
+  },
+  "gifLayerSummary": "{arg1} · GIF de {arg2} quadros",
+  "@gifLayerSummary": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "layerFrameSummary": "{arg1} camadas · {arg2} quadros",
+  "@layerFrameSummary": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "passNumber": "{arg1}ª passada",
+  "@passNumber": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "layerFraction": "camada {arg1}/{arg2}",
+  "@layerFraction": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "confidencePercent": "confiança {arg1}%",
+  "@confidencePercent": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "peakCpuFraction": "pico {arg1}/{arg2}",
+  "@peakCpuFraction": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "memoryUsed": "{arg1} usados",
+  "@memoryUsed": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "memoryFree": "{arg1} livres",
+  "@memoryFree": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "peakCores": "pico de {arg1} núcleos",
+  "@peakCores": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "lowAdditionalMemory": "consumo desde o início abaixo de 64 MB (pesos já residentes)",
+  "memoryUsedSinceStart": "consumo desde o início {arg1}",
+  "@memoryUsedSinceStart": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "enginePeakValue": "pico do motor {arg1}",
+  "@enginePeakValue": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "measuringUsage": "medindo o que a geração usa do aparelho",
+  "imageMissing": "A imagem não está mais no aparelho.",
+  "effectSelectedWithPhoto": "Efeito {arg1} escolhido em Editar. Toque em Animar, ou troque a foto.",
+  "@effectSelectedWithPhoto": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "effectSelectedWithoutPhoto": "Efeito {arg1} escolhido em Editar. Escolha a foto e toque em Animar.",
+  "@effectSelectedWithoutPhoto": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "promptReadyPickPhoto": "Descrição pronta. Escolha de novo a foto da edição.",
+  "samePromptAndSeed": "Mesma descrição e semente. É só gerar.",
+  "samePromptNewSeed": "Mesma descrição, outra semente. É só gerar.",
+  "startupTagline": "criar · editar · tudo no aparelho",
+  "language": "Idioma",
+  "appLanguage": "Idioma do app",
+  "generation": "Geração",
+  "generationEffects": "Efeitos durante a geração",
+  "fullEffects": "Completo: o mosaico dos 128 tokens acende camada por camada.",
+  "economyEffects": "Econômico: o palco troca seco, leituras a cada 2 s.",
+  "privacy": "Privacidade",
+  "filterOn": "Filtro de conteúdo ligado",
+  "filterOff": "Filtro de conteúdo desligado",
+  "filterOnDescription": "Barra termos explícitos, exploração de menores e violência gráfica no texto.",
+  "filterOffDescription": "A descrição segue para o motor local sem esse filtro.",
+  "privateProcessing": "Tudo no aparelho",
+  "privateProcessingDescription": "Nada é enviado para servidores: a internet só baixa os modelos.",
+  "about": "Sobre",
+  "aboutApp": "Imagens numa passada só, com o Jeveration, no próprio celular. Código aberto (Apache-2.0).",
+  "licenses": "Licenças",
+  "licensesDescription": "Bibliotecas do app e dos modelos.",
+  "licensesSummary": "Jeveration (Liu et al., arXiv 2611.24738), Qwen3.5-4B, TA-TiTok e o texto do CLIP: Apache-2.0. O motor usa o llama.cpp (MIT). A lista completa está em Licenças.",
+  "device": "Aparelho",
+  "memory": "Memória",
+  "deviceEmulator": "{arg1} · emulador (motor simulado)",
+  "@deviceEmulator": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "deviceMemory": "{arg1} GB · {arg2} GB livres agora · o Jeveration usa ~4 GB",
+  "@deviceMemory": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "deviceSoc": "{arg1} · CPU, núcleos rápidos",
+  "@deviceSoc": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "estimateLabel": "Estimativa",
+  "stepCount": "{arg1} passos",
+  "@stepCount": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "singlePass": "1 passada",
+  "reviewPasses": "2 passadas",
+  "photoEditMode": "Editar esta foto",
+  "photoBaseMode": "Usar como base",
+  "photoCombineMode": "Combinar fotos",
+  "animeSummary": "A foto vira ilustração de anime, com a mesma composição.",
+  "ghibliSummary": "No estilo dos filmes do Studio Ghibli, com a mesma cena.",
+  "watercolor": "Aquarela",
+  "watercolorSummary": "Pintura em aquarela no papel; pessoas e objetos no mesmo lugar.",
+  "colorize": "Colorir",
+  "colorizeSummary": "Uma foto em preto e branco ganha cores naturais.",
+  "drawingToImage": "Desenho → imagem",
+  "drawingSummary": "Traços brancos num fundo preto viram a imagem que você descrever.",
+  "depthToImage": "Profundidade → imagem",
+  "depthSummary": "Uma foto comum ou um mapa de profundidade vira a imagem que você descrever.",
+  "photo3d": "Foto 3D",
+  "photo3dSummary": "A câmera passeia pela foto: o que está perto se move mais que o fundo.",
+  "focus": "Foco",
+  "focusSummary": "O foco vai do perto ao longe e volta, como numa lente de verdade.",
+  "light": "Luz",
+  "lightSummary": "Uma luz atravessa a cena e acompanha o relevo da foto.",
+  "photography": "Fotografia",
+  "cinema": "Cinema",
+  "illustration": "Ilustração",
+  "minimal": "Minimal",
+  "square": "Quadrado",
+  "portrait": "Retrato",
+  "landscape": "Paisagem",
+  "draftSize": "Rascunho",
+  "standard": "Padrão",
+  "detailSize": "Detalhe",
+  "fastRole": "Rápido",
+  "balancedRole": "Equilibrado",
+  "qualityRole": "Qualidade",
+  "commercialYes": "Uso comercial: sim",
+  "commercialNo": "Uso comercial: não",
+  "commercialConditional": "Uso comercial: condicional",
+  "jevCatalogSummary": "Imagem de 512 px em ~11 s, prompts em inglês. Sem passos de difusão: dá para ver o modelo pensando, escolhendo e pintando. O modo Refinado revê a escolha numa segunda passada.",
+  "instantMode": "Instantâneo",
+  "refinedMode": "Refinado",
+  "instantModeSummary": "Uma passada: 32 camadas pensam, uma cabeça escolhe 128 códigos, 24 camadas pintam. Sem passos, CFG ou prompt negativo.",
+  "refinedModeSummary": "Duas passadas: o modelo revê a metade dos códigos de que tinha menos certeza e decide de novo. Acerta mais a estrutura (mãos, bichos, objetos).",
+  "editPhotosAddon": "Editar fotos",
+  "editPhotosAddonSummary": "Torre de visão do Qwen3.5-4B: anime, Ghibli, aquarela e colorir a partir de uma foto, desenho ou profundidade virando imagem, e GIFs animados da foto (Foto 3D, Foco e Luz).",
+  "capTextToImage": "Gera a partir do texto",
+  "capReferenceEdit": "Edita uma foto",
+  "capImg2img": "Parte de uma foto",
+  "capMultiReference": "Combina fotos",
+  "capMaskedFill": "Preenche uma área",
+  "capObjectRemove": "Apaga objetos",
+  "capOutpaint": "Expande a imagem",
+  "capTransparency": "Fundo transparente",
+  "capLegibleText": "Escreve texto legível",
+  "capDetailControl": "Controle de detalhe",
+  "capLivePreview": "Prévia ao vivo",
+  "capFastFinalDecode": "Imagem final rápida",
+  "downloadFor": "Baixar {arg1} para {arg2}",
+  "@downloadFor": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadCapabilityHint": "{arg1}, precisa baixar {arg2}",
+  "@downloadCapabilityHint": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      },
+      "arg2": {
+        "type": "Object"
+      }
+    }
+  },
+  "markAsDefault": "Marcar como padrão",
+  "modelCannotReference": "{arg1} não lê fotos como referência.",
+  "@modelCannotReference": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "modelCannotStartFromPhoto": "{arg1} não parte de uma foto.",
+  "@modelCannotStartFromPhoto": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "modelOnePhotoOnly": "{arg1} edita uma foto por vez.",
+  "@modelOnePhotoOnly": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "generationCancelled": "Geração cancelada.",
+  "modelRequiredForGeneration": "Baixe o modelo antes de gerar.",
+  "promptBlocked": "O filtro de conteúdo local bloqueou a descrição.",
+  "workerStopped": "O processo de IA foi encerrado pelo sistema.",
+  "generationFailedCode": "Falha ao gerar ({arg1}).",
+  "@generationFailedCode": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "hostErrorStorage": "Não há espaço livre suficiente no aparelho para este download.",
+  "hostErrorBusy": "O app está ocupado com outra tarefa. Tente de novo quando ela terminar.",
+  "hostErrorFile": "Não foi possível ler ou encontrar o arquivo da imagem.",
+  "hostErrorTooLarge": "A imagem é grande demais para ser aberta.",
+  "hostErrorExport": "Não foi possível salvar a imagem na galeria do aparelho.",
+  "hostErrorMemory": "O aparelho ficou sem memória. Feche outros apps e tente de novo.",
+  "hostErrorPicker": "Não foi possível abrir o seletor de fotos.",
+  "hostErrorGeneric": "Algo deu errado ({arg1}).",
+  "@hostErrorGeneric": {
+    "placeholders": {
+      "arg1": {
+        "type": "Object"
+      }
+    }
+  },
+  "jevLicenseNote": "Pesos do Jeveration e backbone Qwen3.5-4B sob Apache-2.0. Qualidade de rascunho; entende só inglês."
+}

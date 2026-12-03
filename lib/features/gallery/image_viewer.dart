@@ -8,6 +8,7 @@ import '../../core/ai_host.dart';
 import '../../core/formatting.dart' show formatDuration;
 import '../../design/components/sheets.dart';
 import '../../theme/app_theme.dart';
+import '../../l10n/localization.dart';
 
 /// O que o visualizador pode fazer com uma imagem. Quem fornece é a Galeria (exportar, detalhes,
 /// excluir) e o shell (editar, variação, recriar, usar como referência).
@@ -134,27 +135,26 @@ class _ImageViewerState extends State<ImageViewer> {
     final hasPrompt = item.prompt?.trim().isNotEmpty == true;
     final choice = await showChoiceSheet<String>(
       context,
-      title: 'Mais',
-      body: 'O que fazer com esta imagem.',
+      title: context.l10n.more,
+      body: context.l10n.imageActions,
       choices: [
-        const SheetChoice(
+        SheetChoice(
           value: 'export',
-          label: 'Exportar para Fotos',
+          label: context.l10n.exportToPhotos,
           icon: Icons.save_alt_rounded,
-          detail: 'Uma cópia em Imagens › EdgeJevification.',
+          detail: context.l10n.copyToPictures,
         ),
         if (hasPrompt)
-          const SheetChoice(
+          SheetChoice(
             value: 'recreate',
-            label: 'Recriar',
+            label: context.l10n.recreate,
             icon: Icons.replay_rounded,
-            detail:
-                'Abre Criar com a descrição, a semente e o modelo desta imagem.',
+            detail: context.l10n.recreateDescription,
           ),
         if (hasPrompt)
-          const SheetChoice(
+          SheetChoice(
             value: 'copy',
-            label: 'Copiar descrição',
+            label: context.l10n.copyDescription,
             icon: Icons.copy_rounded,
           ),
       ],
@@ -168,9 +168,9 @@ class _ImageViewerState extends State<ImageViewer> {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: item.prompt!.trim()));
         if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Descrição copiada.')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.descriptionCopied)),
+          );
         }
     }
   }
@@ -197,7 +197,7 @@ class _ImageViewerState extends State<ImageViewer> {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: 'Voltar',
+                      tooltip: context.l10n.back,
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(
                         Icons.arrow_back_rounded,
@@ -209,8 +209,11 @@ class _ImageViewerState extends State<ImageViewer> {
                         item == null
                             ? ''
                             : _items.length > 1
-                            ? '${_index + 1} de ${_items.length}'
-                            : _title(item),
+                            ? context.l10n.imagePosition(
+                                _index + 1,
+                                _items.length,
+                              )
+                            : _title(context, item),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: text.titleMedium?.copyWith(
@@ -220,7 +223,7 @@ class _ImageViewerState extends State<ImageViewer> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Compartilhar',
+                      tooltip: context.l10n.share,
                       onPressed: item == null
                           ? null
                           : () => widget.actions.share(context, item),
@@ -230,7 +233,7 @@ class _ImageViewerState extends State<ImageViewer> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Detalhes',
+                      tooltip: context.l10n.details,
                       onPressed: item == null
                           ? null
                           : () => widget.actions.details(context, item),
@@ -240,7 +243,7 @@ class _ImageViewerState extends State<ImageViewer> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Excluir',
+                      tooltip: context.l10n.delete,
                       onPressed: item == null ? null : _delete,
                       icon: const Icon(
                         Icons.delete_outline_rounded,
@@ -280,7 +283,7 @@ class _ImageViewerState extends State<ImageViewer> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Text(
-                  _caption(item),
+                  _caption(context, item),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -299,39 +302,38 @@ class _ImageViewerState extends State<ImageViewer> {
                       ? [
                           _ViewerAction(
                             icon: Icons.replay_rounded,
-                            label: 'Recriar',
-                            semantics: 'Recriar: o mesmo efeito em Editar',
+                            label: context.l10n.recreate,
+                            semantics: context.l10n.recreateEffect,
                             onTap: () => _leaveWith(widget.actions.recreate),
                           ),
                           _ViewerAction(
                             icon: Icons.save_alt_rounded,
-                            label: 'Exportar',
-                            semantics: 'Exportar para Fotos',
+                            label: context.l10n.export,
+                            semantics: context.l10n.exportToPhotos,
                             onTap: () => widget.actions.export(context, item),
                           ),
                         ]
                       : [
                           _ViewerAction(
                             icon: Icons.auto_fix_high_rounded,
-                            label: 'Editar',
-                            semantics: 'Editar esta imagem',
+                            label: context.l10n.edit,
+                            semantics: context.l10n.editThisImage,
                             onTap: item == null
                                 ? null
                                 : () => _leaveWith(widget.actions.edit),
                           ),
                           _ViewerAction(
                             icon: Icons.shuffle_rounded,
-                            label: 'Variação',
-                            semantics:
-                                'Variação: mesma descrição, outra semente',
+                            label: context.l10n.variation,
+                            semantics: context.l10n.variationDescription,
                             onTap: hasPrompt
                                 ? () => _leaveWith(widget.actions.variation)
                                 : null,
                           ),
                           _ViewerAction(
                             icon: Icons.add_photo_alternate_outlined,
-                            label: 'Referência',
-                            semantics: 'Usar como referência em Criar',
+                            label: context.l10n.reference,
+                            semantics: context.l10n.referenceInCreate,
                             onTap: item == null
                                 ? null
                                 : () =>
@@ -339,9 +341,8 @@ class _ImageViewerState extends State<ImageViewer> {
                           ),
                           _ViewerAction(
                             icon: Icons.more_horiz_rounded,
-                            label: 'Mais',
-                            semantics:
-                                'Mais: exportar, recriar, copiar descrição',
+                            label: context.l10n.more,
+                            semantics: context.l10n.moreImageActions,
                             onTap: item == null ? null : _more,
                           ),
                         ],
@@ -354,13 +355,13 @@ class _ImageViewerState extends State<ImageViewer> {
     );
   }
 
-  static String _title(GalleryItem item) {
+  static String _title(BuildContext context, GalleryItem item) {
     if (item.title?.trim().isNotEmpty == true) return item.title!.trim();
     if (item.prompt?.trim().isNotEmpty == true) return item.prompt!.trim();
-    return item.kind == 'edited' ? 'Edição' : 'Imagem';
+    return item.kind == 'edited' ? context.l10n.imageEdit : context.l10n.image;
   }
 
-  static String _caption(GalleryItem item) {
+  static String _caption(BuildContext context, GalleryItem item) {
     final parts = <String>[
       if (item.kind == 'edited' && item.operations.isNotEmpty)
         item.operations.join(' → ')
@@ -532,7 +533,7 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
           fit: BoxFit.contain,
           cacheWidth: widget.decodeWidth,
           gaplessPlayback: true,
-          semanticLabel: widget.item.prompt ?? 'Imagem da galeria',
+          semanticLabel: widget.item.prompt ?? context.l10n.galleryImage,
           errorBuilder: (_, _, _) => const Icon(
             Icons.broken_image_outlined,
             color: Colors.white54,

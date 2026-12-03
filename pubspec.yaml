@@ -30,6 +30,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   # Seleção de modelo e ajustes que precisam sobreviver ao fechamento do app.
   shared_preferences: 2.5.3
 
@@ -52,6 +55,7 @@ flutter:
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
+  generate: true
   uses-material-design: true
   assets:
     # Shown in Ajustes › Licenças (lib/core/licenses.dart).

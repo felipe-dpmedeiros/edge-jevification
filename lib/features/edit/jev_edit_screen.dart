@@ -11,6 +11,8 @@ import '../../theme/app_theme.dart';
 import '../../widgets/studio_widgets.dart';
 import '../create/create_draft.dart';
 import '../create/image/photo_modes.dart';
+import '../../l10n/domain_copy.dart';
+import '../../l10n/localization.dart';
 
 /// A aba Editar: uma foto e uma das seis tarefas do Jeveration (anime, Ghibli, aquarela, colorir,
 /// desenho ou profundidade virando imagem) ou um dos três efeitos animados (Foto 3D, Foco, Luz),
@@ -60,12 +62,12 @@ class JevEditScreen extends StatelessWidget {
       body: Column(
         children: [
           LumenHeader(
-            title: 'Editar',
-            subtitle: 'Uma foto, seis jeitos de refazer e três de animar.',
+            title: context.l10n.edit,
+            subtitle: context.l10n.editIntro,
             action: onOpenSettings == null
                 ? null
                 : IconButton(
-                    tooltip: 'Ajustes',
+                    tooltip: context.l10n.settings,
                     onPressed: onOpenSettings,
                     icon: const Icon(Icons.settings_outlined),
                   ),
@@ -100,7 +102,7 @@ class JevEditScreen extends StatelessWidget {
                   children: [
                     _PhotoSlot(photo: photo, onPick: _pick),
                     const SizedBox(height: LumenSpace.x5),
-                    const SectionLabel('O que fazer com a foto'),
+                    SectionLabel(context.l10n.photoTask),
                     const SizedBox(height: LumenSpace.x2),
                     GridView.count(
                       crossAxisCount: 2,
@@ -113,14 +115,14 @@ class JevEditScreen extends StatelessWidget {
                         for (final option in JevTask.edits)
                           _TaskTile(
                             icon: _icon(option),
-                            label: option.label,
+                            label: option.localizedLabel(context.l10n),
                             selected: option == task,
                             onTap: () => draft.setJevTask(option),
                           ),
                       ],
                     ),
                     const SizedBox(height: LumenSpace.x4),
-                    const SectionLabel('Animar (GIF)'),
+                    SectionLabel(context.l10n.animateGif),
                     const SizedBox(height: LumenSpace.x2),
                     // Três em uma linha, da altura das tarefas acima.
                     LayoutBuilder(
@@ -140,7 +142,7 @@ class JevEditScreen extends StatelessWidget {
                               Expanded(
                                 child: _TaskTile(
                                   icon: _icon(option),
-                                  label: option.label,
+                                  label: option.localizedLabel(context.l10n),
                                   selected: option == task,
                                   onTap: () => draft.setJevTask(option),
                                 ),
@@ -151,11 +153,14 @@ class JevEditScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: LumenSpace.x2),
-                    Text(task.summary, style: text.bodyMedium),
+                    Text(
+                      task.localizedSummary(context.l10n),
+                      style: text.bodyMedium,
+                    ),
                     if (task.animated) ...[
                       const SizedBox(height: LumenSpace.x1),
                       Text(
-                        'Sai um GIF de 512 × 512 que se repete a cada 2,4 s.',
+                        context.l10n.gifLoopDescription,
                         style: text.bodySmall,
                       ),
                     ],
@@ -166,19 +171,17 @@ class JevEditScreen extends StatelessWidget {
                         minLines: 2,
                         maxLines: 4,
                         textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'O que a imagem deve mostrar',
-                          hintText:
-                              'Em inglês: a white puppy in a field of yellow flowers',
+                        decoration: InputDecoration(
+                          labelText: context.l10n.imageContents,
+                          hintText: context.l10n.editPromptExample,
                           border: OutlineInputBorder(),
                         ),
                       ),
                       const SizedBox(height: LumenSpace.x1),
                       Text(
                         task == JevTask.hed
-                            ? 'A foto deve ser um desenho: traços brancos num fundo preto.'
-                            : 'Vale uma foto comum: o modelo estima a profundidade antes. Um mapa de '
-                                  'profundidade (claro é perto, escuro é longe) também serve.',
+                            ? context.l10n.drawingHelp
+                            : context.l10n.depthHelp,
                         style: text.bodySmall,
                       ),
                     ],
@@ -196,22 +199,24 @@ class JevEditScreen extends StatelessWidget {
                       ),
                       label: Text(
                         photo == null
-                            ? 'Escolha uma foto'
+                            ? context.l10n.pickPhoto
                             : needsCaption
-                            ? 'Descreva a imagem'
+                            ? context.l10n.describeImage
                             : task.animated
-                            ? 'Animar · ${task.label}'
-                            : 'Editar · ${task.label}',
+                            ? context.l10n.animateWithTask(
+                                task.localizedLabel(context.l10n),
+                              )
+                            : context.l10n.editWithTask(
+                                task.localizedLabel(context.l10n),
+                              ),
                       ),
                     ),
                     const SizedBox(height: LumenSpace.x2),
                     Text(
                       task.animated
                           // O primeiro efeito lê a foto e decide o mapa; o seguinte reaproveita os dois.
-                          ? 'O primeiro GIF de uma foto leva ~1 min num celular com 4 núcleos rápidos; '
-                                'outro efeito na mesma foto, de 1 a 25 s. A passada aparece ao vivo em Criar.'
-                          : 'A primeira edição de uma foto leva ~30 s num celular com 4 núcleos rápidos; '
-                                'outra versão da mesma foto e tarefa, ~12 s. A passada aparece ao vivo em Criar.',
+                          ? context.l10n.gifTimeEstimate
+                          : context.l10n.editTimeEstimate,
                       style: text.bodySmall,
                     ),
                   ],
@@ -299,12 +304,12 @@ class _PhotoSlot extends StatelessWidget {
                     const Icon(Icons.add_photo_alternate_outlined, size: 48),
                     const SizedBox(height: LumenSpace.x2),
                     Text(
-                      'Escolher uma foto',
+                      context.l10n.choosePhoto,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: LumenSpace.x1),
                     Text(
-                      'Ela é recortada no quadrado do centro (512 × 512).',
+                      context.l10n.photoCropInfo,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -325,7 +330,7 @@ class _PhotoSlot extends StatelessWidget {
                       child: FilledButton.tonalIcon(
                         onPressed: onPick,
                         icon: const Icon(Icons.swap_horiz_rounded),
-                        label: const Text('Trocar foto'),
+                        label: Text(context.l10n.changePhoto),
                       ),
                     ),
                   ],

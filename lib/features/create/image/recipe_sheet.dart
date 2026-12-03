@@ -7,6 +7,8 @@ import '../../../core/perf/perf_store.dart';
 import '../../../design/components/sheets.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/studio_widgets.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 Future<void> showRecipeSheet(BuildContext context, {required bool hasPhoto}) =>
     showLumenSheet<void>(
@@ -28,21 +30,21 @@ class RecipeSheet extends StatelessWidget {
     final recipe = catalog.selectedRecipe;
     final selection = catalog.selection;
     if (card == null || recipe == null || selection == null) {
-      return const SheetBody(
-        title: 'Modo de geração',
-        children: [Text('Escolha um modelo primeiro.')],
+      return SheetBody(
+        title: context.l10n.generationMode,
+        children: [Text(context.l10n.chooseModelFirst)],
       );
     }
     final recipes = catalog.recipesOf(card);
     return SheetBody(
-      title: 'Modo de geração',
+      title: context.l10n.generationMode,
       subtitle: card.name,
       children: [
         for (final option in recipes) ...[
           _RecipeRow(
             recipe: option,
             selected: option.id == recipe.id,
-            stepsLabel: card.stepsLabel(option.steps),
+            stepsLabel: card.localizedStepsLabel(context.l10n, option.steps),
             estimate: catalog.estimate(
               photo: hasPhoto,
               selection: selection.copyWith(
@@ -55,9 +57,7 @@ class RecipeSheet extends StatelessWidget {
           const SizedBox(height: LumenSpace.x2),
         ],
         const SizedBox(height: LumenSpace.x3),
-        const NoticeBox(
-          'Sem passos de difusão, CFG nem prompt negativo. Prompts em inglês · 512×512.',
-        ),
+        NoticeBox(context.l10n.jevModeExplanation),
       ],
     );
   }
@@ -111,7 +111,7 @@ class _RecipeRow extends StatelessWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              recipe.label,
+                              recipe.localizedLabel(context.l10n),
                               style: text.titleSmall?.copyWith(
                                 color: foreground,
                               ),
@@ -119,14 +119,17 @@ class _RecipeRow extends StatelessWidget {
                           ),
                           if (recipe.experimental) ...[
                             const SizedBox(width: LumenSpace.x2),
-                            const StatusPill(
-                              label: 'experimental',
+                            StatusPill(
+                              label: context.l10n.experimentalLower,
                               color: LumenColors.amber,
                             ),
                           ],
                         ],
                       ),
-                      Text(recipe.summary, style: text.bodySmall),
+                      Text(
+                        recipe.localizedSummary(context.l10n),
+                        style: text.bodySmall,
+                      ),
                     ],
                   ),
                 ),
@@ -135,7 +138,7 @@ class _RecipeRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      estimate?.short ?? 'não medido',
+                      estimate?.short ?? context.l10n.notMeasured,
                       style: text.labelLarge?.copyWith(
                         color: foreground,
                         fontFeatures: tabularFigures,

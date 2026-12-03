@@ -9,16 +9,23 @@ import '../../../design/components/sheets.dart';
 import '../../../main.dart' show StudioScope;
 import '../../../theme/app_theme.dart';
 import '../../../widgets/studio_widgets.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 Future<void> showFormatSheet(BuildContext context) =>
     showLumenSheet<void>(context, builder: (_) => const FormatSheet());
 
 /// "Retrato · Padrão" e afins, para o chip de formato.
-String formatLabel(GenerationSettings settings, List<int> sizes) {
+String formatLabel(
+  GenerationSettings settings,
+  List<int> sizes, [
+  AppLocalizations? translations,
+]) {
+  final l10n = translations ?? portugueseCopy;
   if (settings.customSize) return '${settings.width} × ${settings.height}';
   final aspect = ImageAspect.parse(settings.aspect);
   final tier = ImageFormats.tierOf(settings.resolution, sizes);
-  return '${aspect.label} · ${tier?.label ?? '${settings.resolution} px'}';
+  return '${aspect.localizedLabel(l10n)} · ${tier?.localizedLabel(l10n) ?? '${settings.resolution} px'}';
 }
 
 IconData aspectIcon(ImageAspect aspect) => switch (aspect) {
@@ -92,21 +99,16 @@ class _FormatSheetState extends State<FormatSheet> {
       // O decodificador do Jeveration pinta uma grade fixa de 128 códigos: não há proporção nem
       // tamanho para escolher, e o backbone só foi treinado com prompts em inglês.
       return SheetBody(
-        title: 'Formato',
+        title: context.l10n.format,
         subtitle: card.name,
-        children: const [
-          NoticeBox(
-            'Prompts em inglês · 512×512. O Jeveration pinta sempre um quadrado de 512 px; '
-            'proporção e tamanho não mudam.',
-          ),
-        ],
+        children: [NoticeBox(context.l10n.fixedFormatExplanation)],
       );
     }
     return SheetBody(
-      title: 'Formato',
-      subtitle: card == null ? null : 'Tamanhos que o ${card.name} aceita.',
+      title: context.l10n.format,
+      subtitle: card == null ? null : context.l10n.sizesForModel(card.name),
       children: [
-        const SectionLabel('Proporção'),
+        SectionLabel(context.l10n.aspectRatio),
         const SizedBox(height: LumenSpace.x2),
         Row(
           children: [
@@ -126,7 +128,7 @@ class _FormatSheetState extends State<FormatSheet> {
           ],
         ),
         const SizedBox(height: LumenSpace.x5),
-        const SectionLabel('Tamanho'),
+        SectionLabel(context.l10n.size),
         const SizedBox(height: LumenSpace.x2),
         for (final entry in ImageFormats.tiers(sizes).entries) ...[
           _TierRow(
@@ -153,11 +155,11 @@ class _FormatSheetState extends State<FormatSheet> {
             shape: const Border(),
             collapsedShape: const Border(),
             leading: const Icon(Icons.straighten_rounded),
-            title: Text('Tamanho exato', style: text.titleSmall),
+            title: Text(context.l10n.exactSize, style: text.titleSmall),
             subtitle: Text(
               settings.customSize
                   ? '${settings.width} × ${settings.height} px'
-                  : 'Largura e altura em pixels',
+                  : context.l10n.pixelDimensions,
               style: text.bodySmall,
             ),
             // O rótulo flutuante sobe meia altura acima do campo: sem folga, o bloco o corta.
@@ -168,7 +170,7 @@ class _FormatSheetState extends State<FormatSheet> {
                   Expanded(
                     child: _SizeField(
                       controller: _width,
-                      label: 'Largura',
+                      label: context.l10n.width,
                       onChanged: () => _applyCustom(controller),
                     ),
                   ),
@@ -176,7 +178,7 @@ class _FormatSheetState extends State<FormatSheet> {
                   Expanded(
                     child: _SizeField(
                       controller: _height,
-                      label: 'Altura',
+                      label: context.l10n.height,
                       onChanged: () => _applyCustom(controller),
                     ),
                   ),
@@ -184,8 +186,13 @@ class _FormatSheetState extends State<FormatSheet> {
               ),
               const SizedBox(height: LumenSpace.x2),
               Text(
-                'Múltiplos de ${ResolutionRules.step} px, de ${ResolutionRules.min} a ${ResolutionRules.max}. '
-                'Vai gerar ${settings.width} × ${settings.height}.',
+                context.l10n.sizeLimits(
+                  ResolutionRules.step,
+                  ResolutionRules.min,
+                  ResolutionRules.max,
+                  settings.width,
+                  settings.height,
+                ),
                 style: text.bodySmall,
               ),
             ],
@@ -229,7 +236,7 @@ class _AspectTile extends StatelessWidget {
                 Icon(aspectIcon(aspect), color: foreground, size: 26),
                 const SizedBox(height: LumenSpace.x1),
                 Text(
-                  aspect.label,
+                  aspect.localizedLabel(context.l10n),
                   style: Theme.of(
                     context,
                   ).textTheme.labelLarge?.copyWith(color: foreground),
@@ -285,8 +292,8 @@ class _TierRow extends StatelessWidget {
     );
     final memory = switch (forecast.risk) {
       MemoryRisk.safe => null,
-      MemoryRisk.tight => 'memória no limite',
-      MemoryRisk.over => 'não deve caber',
+      MemoryRisk.tight => context.l10n.tightMemory,
+      MemoryRisk.over => context.l10n.unlikelyToFit,
     };
     final foreground = selected
         ? scheme.onSecondaryContainer
@@ -312,7 +319,7 @@ class _TierRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        tier.label,
+                        tier.localizedLabel(context.l10n),
                         style: text.titleSmall?.copyWith(color: foreground),
                       ),
                       Text(

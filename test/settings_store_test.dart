@@ -19,6 +19,18 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('idioma persiste ao reabrir o app', () async {
+    final store = await SettingsStore.load();
+    expect(store.language, 'pt');
+    store.saveLanguage('en');
+    expect(store.language, 'en');
+    await store.flush();
+    expect((await reopen()).language, 'en');
+    store.saveLanguage('es');
+    await store.flush();
+    expect((await reopen()).language, 'es');
+  });
+
   test(
     'os ajustes de geração voltam iguais depois de fechar e abrir',
     () async {

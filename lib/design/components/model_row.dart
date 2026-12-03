@@ -1,3 +1,5 @@
+import '../../l10n/domain_copy.dart';
+import '../../l10n/localization.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -72,13 +74,16 @@ class CapabilityIcons extends StatelessWidget {
                           ?.missingBytes ??
                       0),
             );
-      final label = Capabilities.label(capability);
+      final label = capability.localizedLabel(context.l10n);
       items.add(
         Tooltip(
           message: missing > 0 ? '$label (+${formatBytes(missing)})' : label,
           child: Semantics(
             label: missing > 0
-                ? '$label, precisa baixar ${formatBytes(missing)}'
+                ? context.l10n.downloadCapabilityHint(
+                    label,
+                    formatBytes(missing),
+                  )
                 : label,
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -207,7 +212,7 @@ class ModelRow extends StatelessWidget {
                           : IconButton(
                               tooltip: starred
                                   ? 'Padrão'
-                                  : 'Marcar como padrão',
+                                  : context.l10n.markAsDefault,
                               onPressed: onStar,
                               icon: Icon(
                                 starred

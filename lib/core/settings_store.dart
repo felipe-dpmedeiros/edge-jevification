@@ -114,6 +114,15 @@ class SettingsStore {
   /// Sem disco: testes e a prévia de desktop, onde o plugin não existe.
   SettingsStore.memory() : _prefs = null;
 
+  static const languageKey = 'ej.v1.language';
+
+  String get language => _readString(languageKey) ?? 'pt';
+
+  /// O idioma que a pessoa escolheu nos ajustes; nulo enquanto ela não escolheu (o app segue o do celular).
+  String? get savedLanguage => _readString(languageKey);
+
+  void saveLanguage(String language) => _writeString(languageKey, language);
+
   static const generationKey = 'ej.v1.generation';
   static const modelChosenKey = 'ej.v1.model.chosen';
   static const createKey = 'ej.v1.create';

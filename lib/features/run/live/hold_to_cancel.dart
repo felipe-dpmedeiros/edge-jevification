@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../design/motion/lumen_motion.dart';
 import '../../../theme/app_theme.dart';
+import '../../../l10n/localization.dart';
 
 /// Cancelar segurando por um segundo, com o preenchimento avançando sob o dedo.
 ///
@@ -75,8 +76,8 @@ class _HoldToCancelState extends State<HoldToCancel>
     return Semantics(
       button: true,
       enabled: widget.enabled,
-      label: 'Cancelar a geração',
-      hint: 'Segure por um segundo',
+      label: context.l10n.cancelGeneration,
+      hint: context.l10n.holdOneSecond,
       // Quem usa leitor de tela não segura por um segundo: a ação de ativar cancela direto.
       onTap: widget.enabled && !_fired
           ? () {
@@ -131,8 +132,8 @@ class _HoldToCancelState extends State<HoldToCancel>
                         _fired
                             ? 'Cancelando…'
                             : _hold.value > 0
-                            ? 'Continue segurando'
-                            : 'Segurar para cancelar',
+                            ? context.l10n.keepHolding
+                            : context.l10n.holdToCancel,
                         style: text.labelLarge?.copyWith(
                           color: widget.enabled
                               ? LumenColors.coral

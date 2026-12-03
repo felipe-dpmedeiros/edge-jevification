@@ -12,6 +12,8 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/studio_widgets.dart';
 import '../create_draft.dart';
 import 'photo_modes.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 /// A capacidade de que cada modo de foto precisa no modelo.
 Capability capabilityFor(PhotoMode mode) => switch (mode) {
@@ -69,14 +71,14 @@ class PhotoSheet extends StatelessWidget {
                 capabilityFor(mode),
               );
         return SheetBody(
-          title: 'Usar uma foto',
+          title: context.l10n.useAPhoto,
           subtitle: catalog.selectedCard == null
               ? null
-              : 'Com ${catalog.selectedCard!.name}.',
+              : context.l10n.withModel(catalog.selectedCard!.name),
           children: [
             _PhotoStrip(draft: draft),
             const SizedBox(height: LumenSpace.x5),
-            const SectionLabel('Como usar'),
+            SectionLabel(context.l10n.howToUse),
             const SizedBox(height: LumenSpace.x2),
             for (final option in PhotoMode.values) ...[
               PhotoModeRow(
@@ -85,7 +87,7 @@ class PhotoSheet extends StatelessWidget {
                 summary:
                     option == PhotoMode.edit &&
                         (catalog.selectedCard?.isJeveration ?? false)
-                    ? 'Refaz a foto numa das tarefas abaixo.'
+                    ? context.l10n.remakePhoto
                     : null,
                 selected: option == mode,
                 state: selection == null
@@ -104,22 +106,21 @@ class PhotoSheet extends StatelessWidget {
             if (mode == PhotoMode.edit &&
                 (catalog.selectedCard?.isJeveration ?? false)) ...[
               const SizedBox(height: LumenSpace.x3),
-              const SectionLabel('O que fazer com a foto'),
+              SectionLabel(context.l10n.photoTask),
               const SizedBox(height: LumenSpace.x2),
               _JevTasks(draft: draft),
             ],
             if (mode == PhotoMode.base) ...[
               const SizedBox(height: LumenSpace.x2),
               SliderField(
-                label: 'Quanto mudar',
+                label: context.l10n.changeAmount,
                 valueLabel: '${(draft.strength * 100).round()}%',
                 value: draft.strength,
                 min: 0.25,
                 max: 0.95,
                 divisions: 14,
                 onChanged: draft.setStrength,
-                help:
-                    'Pouco mantém a foto; muito usa só as cores e a composição.',
+                help: context.l10n.photoStrengthDescription,
               ),
             ],
             if (state != null) ...[
@@ -138,12 +139,12 @@ class PhotoSheet extends StatelessWidget {
                     foregroundColor: LumenColors.coral,
                   ),
                   icon: const Icon(Icons.hide_image_outlined, size: 20),
-                  label: const Text('Tirar a foto'),
+                  label: Text(context.l10n.removePhoto),
                 ),
                 const Spacer(),
                 FilledButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Pronto'),
+                  child: Text(context.l10n.done),
                 ),
               ],
             ),
@@ -185,7 +186,7 @@ class _JevTasks extends StatelessWidget {
       children: [
         for (final option in options)
           ChoiceChip(
-            label: Text(option.label),
+            label: Text(option.localizedLabel(context.l10n)),
             selected: option == task,
             onSelected: (_) => draft.setJevTask(option),
           ),
@@ -196,16 +197,20 @@ class _JevTasks extends StatelessWidget {
       children: [
         chips(JevTask.edits),
         const SizedBox(height: LumenSpace.x3),
-        const SectionLabel('Animar (GIF)'),
+        SectionLabel(context.l10n.animateGif),
         const SizedBox(height: LumenSpace.x2),
         chips(JevTask.animations),
         const SizedBox(height: LumenSpace.x2),
         Text(
           task.needsCaption
-              ? '${task.summary} Escreva a descrição em inglês.'
+              ? context.l10n.taskWithPrompt(task.localizedSummary(context.l10n))
               : task.animated
-              ? '${task.summary} Sai um GIF; a descrição não é usada.'
-              : '${task.summary} A descrição não é usada.',
+              ? context.l10n.taskGifWithoutPrompt(
+                  task.localizedSummary(context.l10n),
+                )
+              : context.l10n.taskWithoutPrompt(
+                  task.localizedSummary(context.l10n),
+                ),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -240,7 +245,7 @@ class _PhotoStrip extends StatelessWidget {
                   top: 0,
                   right: 0,
                   child: IconButton(
-                    tooltip: 'Tirar esta foto',
+                    tooltip: context.l10n.removeThisPhoto,
                     style: IconButton.styleFrom(
                       backgroundColor: LumenColors.mediaChrome,
                     ),
@@ -277,7 +282,9 @@ class _PhotoStrip extends StatelessWidget {
                       const Icon(Icons.add_photo_alternate_outlined),
                       const SizedBox(height: LumenSpace.x1),
                       Text(
-                        draft.photos.isEmpty ? 'Escolher' : 'Adicionar',
+                        draft.photos.isEmpty
+                            ? context.l10n.choose
+                            : context.l10n.add,
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
                     ],
@@ -297,13 +304,19 @@ class _PhotoStrip extends StatelessWidget {
 
 /// Rótulo do chip de foto no compositor: "Editar esta foto", "Usar como base · 65%", "Combinar 2".
 /// No Jeveration ([jeveration]) a edição mostra a tarefa: "Anime", "Colorir".
-String photoChipLabel(CreateDraft draft, {bool jeveration = false}) =>
-    switch (draft.photoMode) {
-      PhotoMode.edit when jeveration => draft.jevTask.label,
-      PhotoMode.edit => 'Editar esta foto',
-      PhotoMode.base => 'Base · ${(draft.strength * 100).round()}%',
-      PhotoMode.combine => 'Combinar ${draft.photos.length}',
-    };
+String photoChipLabel(
+  CreateDraft draft, {
+  bool jeveration = false,
+  AppLocalizations? translations,
+}) {
+  final l10n = translations ?? portugueseCopy;
+  return switch (draft.photoMode) {
+    PhotoMode.edit when jeveration => draft.jevTask.localizedLabel(l10n),
+    PhotoMode.edit => l10n.photoEditMode,
+    PhotoMode.base => l10n.photoBasePercent((draft.strength * 100).round()),
+    PhotoMode.combine => l10n.combineCount(draft.photos.length),
+  };
+}
 
 /// O estado da foto no modelo atual, para o compositor avisar antes do Gerar.
 CapabilityState? photoState(CatalogController catalog, CreateDraft draft) {

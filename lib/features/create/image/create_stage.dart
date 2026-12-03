@@ -9,6 +9,8 @@ import '../../../core/formatting.dart' show formatBytes;
 import '../../../theme/app_theme.dart';
 import '../../run/run_slot.dart';
 import 'stage_tint.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 /// O palco de Criar: o resultado, a primeira vez sem modelo, ideias para começar, a faixa
 /// compacta com o teclado aberto e, enquanto o motor trabalha, o encaixe da run.
@@ -131,7 +133,7 @@ class _ResultStage extends StatelessWidget {
         final dpr = MediaQuery.devicePixelRatioOf(context);
         return Semantics(
           image: true,
-          label: 'Resultado: ${image.prompt}',
+          label: context.l10n.resultWithPrompt(image.prompt),
           button: true,
           child: GestureDetector(
             onTap: onTap,
@@ -190,10 +192,20 @@ class _CompactStrip extends StatelessWidget {
           Expanded(
             child: Text(
               image == null
-                  ? 'Pronto para gerar${card == null ? '' : ' com ${card.name}'}'
+                  ? context.l10n.readyToGenerate(
+                      card == null
+                          ? ''
+                          : context.l10n.withModelSuffix(card.name),
+                    )
                   : image!.result.isAnimated
-                  ? 'Último GIF · ${image!.result.width} × ${image!.result.height}'
-                  : 'Última imagem · ${image!.result.width} × ${image!.result.height}',
+                  ? context.l10n.latestGif(
+                      image!.result.width,
+                      image!.result.height,
+                    )
+                  : context.l10n.latestImage(
+                      image!.result.width,
+                      image!.result.height,
+                    ),
               style: text.bodyMedium,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -233,12 +245,12 @@ class _FirstRun extends StatelessWidget {
               size: 28,
             ),
             const SizedBox(height: LumenSpace.x2),
-            Text('Comece por um modelo', style: text.titleLarge),
+            Text(context.l10n.startWithModel, style: text.titleLarge),
             const SizedBox(height: LumenSpace.x1),
             Text(
               card == null
-                  ? 'Os modelos rodam neste aparelho, sem internet depois do download.'
-                  : '${card.name}. ${card.summary}',
+                  ? context.l10n.offlineModels
+                  : '${card.name}. ${card.localizedSummary(context.l10n)}',
               style: text.bodyMedium,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
@@ -259,16 +271,20 @@ class _FirstRun extends StatelessWidget {
                     icon: const Icon(Icons.download_rounded, size: 20),
                     label: Text(
                       variant.installing
-                          ? 'Baixando ${(variant.progress * 100).round()}%'
-                          : 'Baixar ${formatBytes(variant.missingBytes)}',
+                          ? context.l10n.downloadingPercent(
+                              (variant.progress * 100).round(),
+                            )
+                          : context.l10n.downloadSize(
+                              formatBytes(variant.missingBytes),
+                            ),
                     ),
                   ),
                 TextButton(
                   onPressed: onOpenModels,
                   child: Text(
                     catalog.hasModelChoice
-                        ? 'Ver modelos'
-                        : 'Detalhes do modelo',
+                        ? context.l10n.viewModels
+                        : context.l10n.modelDetails,
                   ),
                 ),
               ],
@@ -287,25 +303,25 @@ class _Ideas extends StatelessWidget {
   final ModelCard? card;
   final ValueChanged<String> onSuggestion;
 
-  List<(String, String)> get _ideas {
+  List<(String, String)> _ideas(BuildContext context) {
     final writesText =
         card?.capabilities.contains(Capability.legibleText) ?? false;
     return [
       (
-        'Estufa de vidro ao amanhecer',
+        context.l10n.exampleGreenhouse,
         'A glass greenhouse in an alpine valley at sunrise, natural photography.',
       ),
       (
-        'Retrato com luz de janela',
+        context.l10n.examplePortrait,
         'Portrait of an elderly fisherman by a window, soft natural light, 85mm photograph.',
       ),
       writesText
           ? (
-              'Cartaz com texto',
+              context.l10n.examplePoster,
               'A minimalist concert poster with the words "NOITE DE JAZZ" in bold letters, warm colors.',
             )
           : (
-              'Cidade neon na chuva',
+              context.l10n.exampleNeon,
               'A rainy neon-lit street at night, reflections on wet asphalt, cinematic.',
             ),
     ];
@@ -333,12 +349,9 @@ class _Ideas extends StatelessWidget {
                     size: 28,
                   ),
                   const SizedBox(height: LumenSpace.x3),
-                  Text('O que você quer ver?', style: text.titleLarge),
+                  Text(context.l10n.whatToSee, style: text.titleLarge),
                   const SizedBox(height: LumenSpace.x1),
-                  Text(
-                    'Descreva embaixo ou comece por uma ideia.',
-                    style: text.bodyMedium,
-                  ),
+                  Text(context.l10n.describeOrExample, style: text.bodyMedium),
                 ],
               ),
             ),
@@ -348,11 +361,11 @@ class _Ideas extends StatelessWidget {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: LumenSpace.x5),
-                itemCount: _ideas.length,
+                itemCount: _ideas(context).length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(width: LumenSpace.x2),
                 itemBuilder: (context, index) {
-                  final (label, prompt) = _ideas[index];
+                  final (label, prompt) = _ideas(context)[index];
                   return ActionChip(
                     label: Text(label),
                     backgroundColor: scheme.surfaceContainerHigh,

@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +6,8 @@ import '../../../design/components/sheets.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/studio_widgets.dart';
 import '../create_draft.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 /// O que fazer com o texto que o assistente devolveu.
 enum ImproveChoice { use, edit, discard }
@@ -21,9 +24,10 @@ Future<ImproveChoice?> showImproveSheet(
   builder: (sheet) {
     final text = Theme.of(sheet).textTheme;
     return SheetBody(
-      title: 'Descrição melhorada',
-      subtitle:
-          'Feita no aparelho em ${(elapsedMs / 1000).toStringAsFixed(1).replaceAll('.', ',')} s.',
+      title: context.l10n.improvedPrompt,
+      subtitle: context.l10n.improvedLocally(
+        NumberFormat('0.0', context.l10n.localeName).format(elapsedMs / 1000),
+      ),
       children: [
         LumenCard(
           color: Theme.of(sheet).colorScheme.surfaceContainerHighest,
@@ -31,7 +35,7 @@ Future<ImproveChoice?> showImproveSheet(
         ),
         const SizedBox(height: LumenSpace.x3),
         Text(
-          'Antes: $original',
+          context.l10n.previousPrompt(original),
           style: text.bodySmall,
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
@@ -40,7 +44,7 @@ Future<ImproveChoice?> showImproveSheet(
         FilledButton.icon(
           onPressed: () => Navigator.pop(sheet, ImproveChoice.use),
           icon: const Icon(Icons.check_rounded, size: 20),
-          label: const Text('Usar'),
+          label: Text(context.l10n.use),
         ),
         const SizedBox(height: LumenSpace.x2),
         Row(
@@ -48,14 +52,14 @@ Future<ImproveChoice?> showImproveSheet(
             Expanded(
               child: OutlinedButton(
                 onPressed: () => Navigator.pop(sheet, ImproveChoice.edit),
-                child: const Text('Editar'),
+                child: Text(context.l10n.edit),
               ),
             ),
             const SizedBox(width: LumenSpace.x2),
             Expanded(
               child: OutlinedButton(
                 onPressed: () => Navigator.pop(sheet, ImproveChoice.discard),
-                child: const Text('Descartar'),
+                child: Text(context.l10n.discard),
               ),
             ),
           ],
@@ -75,8 +79,8 @@ Future<void> showStyleSheet(BuildContext context, CreateDraft draft) =>
           final scheme = Theme.of(sheet).colorScheme;
           final text = Theme.of(sheet).textTheme;
           return SheetBody(
-            title: 'Estilo',
-            subtitle: 'Acrescenta uma descrição em inglês ao fim do texto.',
+            title: context.l10n.style,
+            subtitle: context.l10n.styleExplanation,
             children: [
               for (final entry in CreateStyles.all.entries) ...[
                 Material(
@@ -101,7 +105,7 @@ Future<void> showStyleSheet(BuildContext context, CreateDraft draft) =>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            entry.key,
+                            localizedStyle(entry.key, context.l10n),
                             style: text.titleSmall?.copyWith(
                               color: draft.style == entry.key
                                   ? scheme.onSecondaryContainer
@@ -127,7 +131,7 @@ Future<void> showStyleSheet(BuildContext context, CreateDraft draft) =>
                     draft.setStyle(null);
                     Navigator.pop(sheet);
                   },
-                  child: const Text('Sem estilo'),
+                  child: Text(context.l10n.noStyle),
                 ),
             ],
           );
@@ -176,19 +180,19 @@ class _SeedSheetState extends State<_SeedSheet> {
     return ListenableBuilder(
       listenable: draft,
       builder: (context, _) => SheetBody(
-        title: 'Semente',
-        subtitle: 'A mesma semente com o mesmo texto e modelo repete a imagem.',
+        title: context.l10n.seed,
+        subtitle: context.l10n.seedExplanation,
         children: [
           LumenSegmented<bool>(
-            options: const [
+            options: [
               SegmentOption(
                 value: false,
-                label: 'Sortear',
+                label: context.l10n.randomize,
                 icon: Icons.casino_outlined,
               ),
               SegmentOption(
                 value: true,
-                label: 'Fixar',
+                label: context.l10n.lock,
                 icon: Icons.lock_outline_rounded,
               ),
             ],
@@ -205,7 +209,7 @@ class _SeedSheetState extends State<_SeedSheet> {
             ],
             onChanged: (_) => _fix(),
             style: text.titleMedium?.copyWith(fontFeatures: tabularFigures),
-            decoration: const InputDecoration(labelText: 'Semente fixa'),
+            decoration: InputDecoration(labelText: context.l10n.fixedSeed),
           ),
           if (widget.lastSeed != null) ...[
             const SizedBox(height: LumenSpace.x2),
@@ -217,14 +221,14 @@ class _SeedSheetState extends State<_SeedSheet> {
                   _fix();
                 },
                 icon: const Icon(Icons.history_rounded, size: 20),
-                label: Text('Usar a da última imagem (${widget.lastSeed})'),
+                label: Text(context.l10n.useLastSeed(widget.lastSeed!)),
               ),
             ),
           ],
           const SizedBox(height: LumenSpace.x3),
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Pronto'),
+            child: Text(context.l10n.done),
           ),
         ],
       ),

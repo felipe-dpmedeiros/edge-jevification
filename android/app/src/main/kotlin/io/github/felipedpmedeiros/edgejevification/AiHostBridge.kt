@@ -111,7 +111,7 @@ internal class AiHostBridge(
                 val arguments = requireArguments(call)
                 val intent = imageEngine.shareIntent(arguments["path"] as? String, arguments["text"] as? String)
                 mainHandler.post {
-                    runCatching { activity.startActivity(Intent.createChooser(intent, "Compartilhar imagem")) }
+                    runCatching { activity.startActivity(Intent.createChooser(intent, activity.appLanguageContext().getString(R.string.share_image))) }
                 }
                 mapOf("shared" to true)
             }

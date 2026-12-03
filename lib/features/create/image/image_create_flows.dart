@@ -13,6 +13,8 @@ import '../../../design/components/sheets.dart';
 import '../../../main.dart' show StudioScope;
 import '../create_draft.dart';
 import 'photo_sheet.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 /// As decisões em volta do Gerar: modelo que falta, foto que o modelo não usa, memória, melhorar.
 /// Nunca há troca silenciosa: quando algo falta, uma folha oferece as saídas.
@@ -41,8 +43,8 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
     if (!draft.hasText && !promptOptional(catalog, draft)) {
       toast(
         jevEditing(catalog, draft)
-            ? 'Descreva, em inglês, a imagem que deve sair.'
-            : 'Descreva a imagem antes de gerar.',
+            ? context.l10n.describeInEnglish
+            : context.l10n.describeBeforeGenerating,
       );
       return;
     }
@@ -82,7 +84,7 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
       jevTask: jevTask?.wire,
       // Num GIF, a run diz qual efeito está saindo.
       runLabel: jevTask != null && jevTask.animated
-          ? '${jevTask.label} · GIF'
+          ? '${jevTask.localizedLabel(context.l10n)} · GIF'
           : null,
     );
     if (!mounted || image == null) return;
@@ -98,7 +100,7 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
     final card = catalog.selectedCard;
     final variant = catalog.selectedVariant;
     if (card == null || variant == null) {
-      toast('Escolha um modelo primeiro.');
+      toast(context.l10n.chooseModelFirst);
       return false;
     }
     if (variant.installed) return true;
@@ -109,24 +111,26 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
     final choice = await showChoiceSheet<String>(
       context,
       title: variant.installing
-          ? '${card.name} ainda está baixando'
-          : '${card.name} não está neste aparelho',
+          ? context.l10n.modelStillDownloading(card.name)
+          : context.l10n.modelNotOnDevice(card.name),
       body: installed.isEmpty
-          ? 'Nada foi gerado. Baixe o modelo para usá-lo.'
-          : 'Nada foi gerado. Baixe o modelo, ou troque para um que já está aqui.',
+          ? context.l10n.downloadToGenerate
+          : context.l10n.downloadOrSwitch,
       choices: [
         SheetChoice(
           value: '',
           label: variant.installing
-              ? 'Ver o download (${(variant.progress * 100).round()}%)'
-              : 'Baixar ${formatBytes(variant.missingBytes)} e gerar',
+              ? context.l10n.viewDownload((variant.progress * 100).round())
+              : context.l10n.downloadAndGenerateSize(
+                  formatBytes(variant.missingBytes),
+                ),
           icon: Icons.download_rounded,
           primary: true,
         ),
         for (final other in installed)
           SheetChoice(
             value: other.id,
-            label: 'Trocar para ${other.name}',
+            label: context.l10n.switchModel(other.name),
             icon: Icons.swap_horiz_rounded,
           ),
       ],
@@ -146,7 +150,7 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
       toast(error);
     } else {
       pendingPackId = variant.packId;
-      toast('Baixando ${card.name}. A imagem sai quando o download terminar.');
+      toast(context.l10n.generatesAfterDownload(card.name));
     }
     return false;
   }
@@ -164,28 +168,33 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
     final card = catalog.selectedCard!;
     final choice = await showChoiceSheet<String>(
       context,
-      title: '${card.name} não vai usar a foto assim',
+      title: context.l10n.modelCannotUsePhoto(card.name),
       body: state.readiness == Readiness.needsDownload
-          ? 'Falta "${state.addOn?.label ?? card.name}" neste aparelho (${formatBytes(state.bytes)}).'
-          : state.reason ?? 'Este modelo não usa a foto neste modo.',
+          ? context.l10n.photoAddonMissing(
+              state.addOn?.localizedLabel(context.l10n) ?? card.name,
+              formatBytes(state.bytes),
+            )
+          : localizedPhotoIssue(context.l10n, state, card),
       choices: [
         if (state.readiness == Readiness.needsDownload)
           SheetChoice(
             value: 'download',
-            label: 'Baixar ${formatBytes(state.bytes)} e gerar',
+            label: context.l10n.downloadAndGenerateAddon(
+              formatBytes(state.bytes),
+            ),
             icon: Icons.download_rounded,
             primary: true,
           ),
         if (state.alternative != null)
           SheetChoice(
             value: 'switch',
-            label: 'Trocar para ${state.alternative!.name}',
+            label: context.l10n.switchAlternativeModel(state.alternative!.name),
             icon: Icons.swap_horiz_rounded,
             primary: state.readiness != Readiness.needsDownload,
           ),
-        const SheetChoice(
+        SheetChoice(
           value: 'drop',
-          label: 'Gerar sem a foto',
+          label: context.l10n.generateWithoutPhoto,
           icon: Icons.hide_image_outlined,
         ),
       ],
@@ -207,7 +216,7 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
           toast(error);
         } else {
           pendingPackId = target?.packId;
-          toast('Baixando o que falta. A imagem sai quando terminar.');
+          toast(context.l10n.addonDownloading);
         }
         return false;
     }
@@ -227,21 +236,23 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
         '${(mb / 1024).toStringAsFixed(1).replaceAll('.', ',')} GB';
     final proceed = await showChoiceSheet<bool>(
       context,
-      title: 'Esse tamanho não deve caber',
-      body:
-          '${settings.width} × ${settings.height} tem pico estimado de ${gb(forecast.peakMb)} e o '
-          'sistema tem ${gb(forecast.availableMb)} livres. O Android costuma encerrar o processo de '
-          'IA nessa situação, depois do tempo de carregamento.',
-      choices: const [
+      title: context.l10n.imageMayNotFit,
+      body: context.l10n.imageMemoryWarning(
+        settings.width,
+        settings.height,
+        gb(forecast.peakMb),
+        gb(forecast.availableMb),
+      ),
+      choices: [
         SheetChoice(
           value: false,
-          label: 'Escolher outro tamanho',
+          label: context.l10n.chooseAnotherSize,
           icon: Icons.photo_size_select_large_rounded,
           primary: true,
         ),
         SheetChoice(
           value: true,
-          label: 'Tentar assim mesmo',
+          label: context.l10n.tryAnyway,
           icon: Icons.warning_amber_rounded,
         ),
       ],

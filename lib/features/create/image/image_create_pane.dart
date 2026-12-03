@@ -19,6 +19,8 @@ import 'photo_sheet.dart';
 import 'prompt_sheets.dart';
 import 'recipe_sheet.dart';
 import 'result_details_sheet.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 /// Criar imagem: palco em cima, compositor embaixo e o Gerar fixo acima do teclado. Três
 /// decisões (o quê, formato, modelo); o resto é consequência exibida ou fica um nível abaixo.
@@ -124,7 +126,7 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
       if (!mounted) return;
       final found = catalog.snapshot.findPack(installed);
       catalog.clearInstalledNotice();
-      if (found != null) toast('${found.$1.name} pronto para usar.');
+      if (found != null) toast(context.l10n.modelReady(found.$1.name));
       if (pendingPackId == installed &&
           catalog.selectedVariant?.packId == installed) {
         pendingPackId = null;
@@ -163,15 +165,12 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
   }
 
   Future<void> _export(GeneratedImage image) async {
+    final l10n = context.l10n;
     try {
       final uri = await AiHostEditing.exportToGallery(image.result.path);
-      toast(
-        uri == null
-            ? 'Não foi possível exportar.'
-            : 'Exportada para Fotos › EdgeJevification.',
-      );
+      toast(uri == null ? l10n.exportFailed : l10n.exportedToPhotos);
     } catch (_) {
-      toast('Não foi possível exportar.');
+      toast(l10n.exportFailed);
     }
   }
 
@@ -181,10 +180,11 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
   }
 
   Future<void> _share(GeneratedImage image) async {
+    final l10n = context.l10n;
     try {
       await AiHostEditing.shareImage(image.result.path, text: image.prompt);
     } catch (_) {
-      toast('Não foi possível compartilhar.');
+      toast(l10n.shareFailed);
     }
   }
 
@@ -222,37 +222,37 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
     if (running) {
       // Gerando, a barra troca o botão pelo segurar para cancelar; a etapa e o relógio estão no
       // cabeçalho da run.
-      label = 'Gerando';
+      label = context.l10n.generating;
       icon = Icons.hourglass_top_rounded;
     } else if (improving) {
-      label = 'Melhorando a descrição';
+      label = context.l10n.improvingPrompt;
       icon = Icons.auto_awesome_rounded;
     } else if (checking) {
-      label = 'Verificando o modelo';
+      label = context.l10n.checkingModel;
       icon = Icons.sync_rounded;
     } else if (variant == null) {
-      label = 'Escolher modelo';
+      label = context.l10n.chooseModel;
       icon = Icons.memory_rounded;
       action = () =>
           showModelPicker(context, onOpenModels: widget.onOpenModels);
     } else if (variant.installing) {
-      label = 'Baixando ${(variant.progress * 100).round()}%';
+      label = context.l10n.downloadingPercent((variant.progress * 100).round());
       icon = Icons.downloading_rounded;
       action = widget.onOpenModels;
     } else if (!variant.installed) {
-      label = 'Baixar e gerar';
+      label = context.l10n.downloadAndGenerate;
       detail = formatBytes(variant.missingBytes);
       icon = Icons.download_rounded;
       action = generate;
     } else if (animating) {
-      label = 'Animar';
+      label = context.l10n.animate;
       // O tempo de um GIF ainda não foi medido no aparelho, e o das imagens não serve: cerca de
       // um minuto, estimado.
       detail = '~1 min';
       icon = Icons.gif_box_outlined;
       action = generate;
     } else {
-      label = 'Gerar';
+      label = context.l10n.generate;
       detail = estimate?.short;
       icon = Icons.auto_awesome_rounded;
       // Os estilos e o colorir do Jeveration não pedem texto: a foto basta.
@@ -319,7 +319,9 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
                     result: shown.result,
                     prompt: shown.prompt,
                     // O modo que fez esta imagem, e não o que está escolhido agora.
-                    recipeLabel: catalog.recipeOf(shown.result)?.label,
+                    recipeLabel: catalog
+                        .recipeOf(shown.result)
+                        ?.localizedLabel(context.l10n),
                     onUseSeed: () => draft.setLockedSeed(shown.result.seed!),
                     // O processo fica em memória até a próxima geração: dá para revê-lo
                     // enquanto a sessão desta imagem existir e o resumo estiver recolhido.
@@ -342,14 +344,18 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
               if (!running && controller.message != null) ...[
                 const SizedBox(height: LumenSpace.x3),
                 NoticeBox(
-                  controller.message!,
+                  localizedGenerationMessage(
+                    context.l10n,
+                    controller.errorCode,
+                    controller.message!,
+                  ),
                   tone: controller.stage == GenerationStage.failed
                       ? NoticeTone.error
                       : NoticeTone.info,
                   actionLabel: controller.errorCode == 'MODEL_NOT_INSTALLED'
                       ? (catalog.hasModelChoice
-                            ? 'Abrir Modelos'
-                            : 'Detalhes do modelo')
+                            ? context.l10n.openModels
+                            : context.l10n.modelDetails)
                       : null,
                   onAction: widget.onOpenModels,
                 ),
@@ -369,6 +375,7 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
                 photoState: photo,
                 photoLabel: draft.hasPhoto
                     ? photoChipLabel(
+                        translations: context.l10n,
                         draft,
                         jeveration: catalog.selectedCard?.isJeveration ?? false,
                       )

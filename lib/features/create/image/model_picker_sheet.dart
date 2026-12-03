@@ -8,6 +8,8 @@ import '../../../design/components/model_row.dart';
 import '../../../design/components/sheets.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/studio_widgets.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 Future<void> showModelPicker(
   BuildContext context, {
@@ -32,13 +34,16 @@ class ModelPickerSheet extends StatelessWidget {
     final installed = catalog.installedCards;
     final downloadable = catalog.downloadableCards;
     return SheetBody(
-      title: 'Escolha o modelo',
+      title: context.l10n.selectModelTitle,
       subtitle: installed.isEmpty
-          ? 'Nenhum modelo neste aparelho ainda.'
-          : '${installed.length} neste aparelho · ${formatBytes(catalog.snapshot.freeStorageBytes)} livres',
+          ? context.l10n.noModelOnDevice
+          : context.l10n.modelStorageSummary(
+              installed.length,
+              formatBytes(catalog.snapshot.freeStorageBytes),
+            ),
       children: [
         if (installed.isNotEmpty) ...[
-          const SectionLabel('Neste aparelho'),
+          SectionLabel(context.l10n.onThisDevice),
           const SizedBox(height: LumenSpace.x2),
           for (final card in installed) ...[
             _row(context, catalog, card, selection),
@@ -47,7 +52,7 @@ class ModelPickerSheet extends StatelessWidget {
           const SizedBox(height: LumenSpace.x2),
         ],
         if (downloadable.isNotEmpty) ...[
-          const SectionLabel('Para baixar'),
+          SectionLabel(context.l10n.availableToDownload),
           const SizedBox(height: LumenSpace.x2),
           for (final card in downloadable) ...[
             _row(context, catalog, card, selection),
@@ -71,15 +76,15 @@ class ModelPickerSheet extends StatelessWidget {
             ),
             label: Text(
               catalog.hasModelChoice
-                  ? 'Ver todos em Modelos'
-                  : 'Detalhes do modelo',
+                  ? context.l10n.seeAllModels
+                  : context.l10n.modelDetails,
             ),
           ),
         ),
         const SizedBox(height: LumenSpace.x2),
         FilledButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Pronto'),
+          child: Text(context.l10n.done),
         ),
       ],
     );
@@ -98,10 +103,10 @@ class ModelPickerSheet extends StatelessWidget {
     final variant = card.variantFor(target) ?? card.baseVariant;
     final estimate = catalog.estimate(selection: target);
     final status = variant.installed
-        ? (estimate?.short ?? 'tempo não medido')
+        ? (estimate?.short ?? context.l10n.timeNotMeasured)
         : variant.installing
-        ? 'Baixando ${(variant.progress * 100).round()}%'
-        : 'Baixar ${formatBytes(variant.missingBytes)}';
+        ? context.l10n.downloadingPercent((variant.progress * 100).round())
+        : context.l10n.downloadSize(formatBytes(variant.missingBytes));
     final recipes = catalog.recipesOf(card);
     final precisions = selected
         ? card.recipe(selection!.recipeId)?.precisions ?? const <String>[]
@@ -110,7 +115,7 @@ class ModelPickerSheet extends StatelessWidget {
       card: card,
       selection: target,
       selected: selected,
-      subtitle: '${card.role.label} · $status',
+      subtitle: '${card.role.localizedLabel(context.l10n)} · $status',
       starred: catalog.prefs.defaultCardId == card.id,
       onStar: card.installed ? () => catalog.toggleDefault(card.id) : null,
       onTap: () => catalog.selectCard(card.id),
@@ -197,7 +202,7 @@ class _EncoderStrip extends StatelessWidget {
                 );
                 if (variant == null) return const SizedBox.shrink();
                 final name = encoder.id == 'default'
-                    ? 'Encoder padrão'
+                    ? context.l10n.defaultEncoder
                     : encoder.label;
                 return ChoiceChip(
                   label: Text(
@@ -294,7 +299,7 @@ class _RecipeStrip extends StatelessWidget {
         children: [
           for (final recipe in recipes)
             ChoiceChip(
-              label: Text(recipe.label),
+              label: Text(recipe.localizedLabel(context.l10n)),
               selected: recipe.id == selected,
               backgroundColor: scheme.surfaceContainerHigh,
               selectedColor: scheme.primary.withValues(alpha: 0.22),
@@ -334,7 +339,7 @@ class _DownloadAction extends StatelessWidget {
     return TextButton.icon(
       onPressed: onDownload,
       icon: const Icon(Icons.download_rounded, size: 20),
-      label: const Text('Baixar'),
+      label: Text(context.l10n.download),
     );
   }
 }

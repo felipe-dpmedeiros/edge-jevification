@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/engine/run_prefs.dart';
 import '../../design/kit/design.dart';
-import '../../main.dart' show StudioScope;
+import '../../main.dart' show StudioScope, LanguageScope;
 import '../../theme/app_theme.dart';
+import '../../l10n/localization.dart';
 import 'device_section.dart';
 
 /// Ajustes: os poucos que valem para o Jeveration (efeitos da tela ao vivo, filtro de conteúdo),
@@ -11,16 +12,24 @@ import 'device_section.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  static const _languageNames = {
+    'pt': 'Português (Brasil)',
+    'en': 'English',
+    'es': 'Español',
+  };
+
   static Route<void> route() =>
       MaterialPageRoute<void>(builder: (_) => const SettingsScreen());
 
   @override
   Widget build(BuildContext context) {
+    final language = LanguageScope.of(context);
+    final l10n = context.l10n;
     final generation = StudioScope.of(context);
     final settings = generation.settings;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Ajustes')),
+      appBar: AppBar(title: Text(l10n.settings)),
       body: ListView(
         padding: const EdgeInsets.only(
           top: LumenSpace.x2,
@@ -28,7 +37,39 @@ class SettingsScreen extends StatelessWidget {
         ),
         children: [
           AppListSection(
-            header: 'Geração',
+            header: l10n.language,
+            children: [
+              AppListTile(
+                icon: Icons.language,
+                title: l10n.appLanguage,
+                subtitle: _languageNames[language.language],
+                onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (sheetContext) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final locale in AppLocalizations.supportedLocales)
+                          ListTile(
+                            title: Text(_languageNames[locale.languageCode]!),
+                            selected: language.language == locale.languageCode,
+                            trailing: language.language == locale.languageCode
+                                ? const Icon(Icons.check)
+                                : null,
+                            onTap: () {
+                              language.onChanged(locale.languageCode);
+                              Navigator.pop(sheetContext);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          AppListSection(
+            header: l10n.generation,
             children: [
               // Quanto a tela ao vivo se mexe enquanto o modelo trabalha.
               ListenableBuilder(
@@ -37,10 +78,8 @@ class SettingsScreen extends StatelessWidget {
                   final full = RunPrefs.shared.effects == RunEffects.full;
                   return AppSwitchTile(
                     icon: Icons.animation_rounded,
-                    title: 'Efeitos durante a geração',
-                    subtitle: full
-                        ? 'Completo: o mosaico dos 128 tokens acende camada por camada.'
-                        : 'Econômico: o palco troca seco, leituras a cada 2 s.',
+                    title: l10n.generationEffects,
+                    subtitle: full ? l10n.fullEffects : l10n.economyEffects,
                     value: full,
                     onChanged: (value) => RunPrefs.shared.update(
                       effects: value ? RunEffects.full : RunEffects.economy,
@@ -51,42 +90,38 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
           AppListSection(
-            header: 'Privacidade',
+            header: l10n.privacy,
             children: [
               AppSwitchTile(
                 icon: Icons.shield_outlined,
-                title: settings.safetyEnabled
-                    ? 'Filtro de conteúdo ligado'
-                    : 'Filtro de conteúdo desligado',
+                title: settings.safetyEnabled ? l10n.filterOn : l10n.filterOff,
                 subtitle: settings.safetyEnabled
-                    ? 'Barra termos explícitos, exploração de menores e violência gráfica no texto.'
-                    : 'A descrição segue para o motor local sem esse filtro.',
+                    ? l10n.filterOnDescription
+                    : l10n.filterOffDescription,
                 value: settings.safetyEnabled,
                 onChanged: (value) =>
                     generation.update(settings.copyWith(safetyEnabled: value)),
               ),
-              const AppListTile(
+              AppListTile(
                 icon: Icons.cloud_off_rounded,
-                title: 'Tudo no aparelho',
-                subtitle:
-                    'Nada é enviado para servidores: a internet só baixa os modelos.',
+                title: l10n.privateProcessing,
+                subtitle: l10n.privateProcessingDescription,
               ),
             ],
           ),
           const DeviceSection(),
           AppListSection(
-            header: 'Sobre',
+            header: l10n.about,
             children: [
-              const AppListTile(
+              AppListTile(
                 icon: Icons.info_outline_rounded,
                 title: 'Edge Jevification',
-                subtitle:
-                    'Imagens numa passada só, com o Jeveration, no próprio celular. Código aberto (Apache-2.0).',
+                subtitle: l10n.aboutApp,
               ),
               AppListTile(
                 icon: Icons.gavel_rounded,
-                title: 'Licenças',
-                subtitle: 'Bibliotecas do app e dos modelos.',
+                title: l10n.licenses,
+                subtitle: l10n.licensesDescription,
                 onTap: () => showLicensePage(
                   context: context,
                   applicationName: 'Edge Jevification',
@@ -99,8 +134,7 @@ class SettingsScreen extends StatelessWidget {
               horizontal: LumenSpace.gutter * 2,
             ),
             child: Text(
-              'Jeveration (Liu et al., arXiv 2611.24738), Qwen3.5-4B, TA-TiTok e o texto do CLIP: Apache-2.0. '
-              'O motor usa o llama.cpp (MIT). A lista completa está em Licenças.',
+              l10n.licensesSummary,
               style: text.bodySmall,
               textAlign: TextAlign.center,
             ),

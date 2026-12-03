@@ -6,6 +6,8 @@ import '../../../core/catalog/capabilities.dart';
 import '../../../theme/app_theme.dart';
 import '../create_draft.dart';
 import 'photo_sheet.dart';
+import '../../../l10n/domain_copy.dart';
+import '../../../l10n/localization.dart';
 
 /// O compositor: a descrição e, logo abaixo, Melhorar, Usar foto e Estilo. Durante a geração ele
 /// recolhe para uma linha, e o palco fica com a run.
@@ -31,6 +33,7 @@ class Composer extends StatelessWidget {
 
   /// Estado da foto no modelo atual (nulo sem foto): o chip fica âmbar se ela não vai funcionar.
   final CapabilityState? photoState;
+
   /// "Melhorar" a descrição; sem assistente neste app, o chip some quando é nulo.
   final VoidCallback? onImprove;
   final VoidCallback onPhoto;
@@ -64,7 +67,7 @@ class Composer extends StatelessWidget {
               Expanded(
                 child: Text(
                   draft.finalPrompt.isEmpty
-                      ? 'Sem descrição'
+                      ? context.l10n.noPrompt
                       : draft.finalPrompt,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -97,8 +100,8 @@ class Composer extends StatelessWidget {
               maxLines: 6,
               textCapitalization: TextCapitalization.sentences,
               style: text.bodyLarge,
-              decoration: const InputDecoration(
-                hintText: 'Descreva a imagem (em inglês funciona melhor)…',
+              decoration: InputDecoration(
+                hintText: context.l10n.promptHint,
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -119,7 +122,9 @@ class Composer extends StatelessWidget {
                   if (onImprove != null)
                     _ComposerChip(
                       icon: Icons.auto_awesome_rounded,
-                      label: improving ? 'Melhorando…' : 'Melhorar',
+                      label: improving
+                          ? context.l10n.improving
+                          : context.l10n.improve,
                       busy: improving,
                       onTap: enabled && draft.hasText && !improving
                           ? onImprove
@@ -135,14 +140,14 @@ class Composer extends StatelessWidget {
                   else
                     _ComposerChip(
                       icon: Icons.add_photo_alternate_outlined,
-                      label: 'Usar foto',
-                      tooltip: 'Usar uma foto',
+                      label: context.l10n.usePhoto,
+                      tooltip: context.l10n.useAPhoto,
                       onTap: enabled ? onPhoto : null,
                     ),
                   if (draft.style == null)
                     _ComposerChip(
                       icon: Icons.palette_outlined,
-                      label: 'Estilo',
+                      label: context.l10n.style,
                       onTap: enabled ? onStyle : null,
                     )
                   else
@@ -152,12 +157,12 @@ class Composer extends StatelessWidget {
                         size: 18,
                         color: scheme.onSecondaryContainer,
                       ),
-                      label: Text(draft.style!),
+                      label: Text(localizedStyle(draft.style!, context.l10n)),
                       selected: true,
                       showCheckmark: false,
                       onPressed: enabled ? onStyle : null,
                       onDeleted: enabled ? () => draft.setStyle(null) : null,
-                      deleteButtonTooltipMessage: 'Tirar o estilo',
+                      deleteButtonTooltipMessage: context.l10n.removeStyle,
                     ),
                 ],
               ),
@@ -237,7 +242,7 @@ class _PhotoChip extends StatelessWidget {
               )
             : const Icon(Icons.image_outlined, size: 18),
       ),
-      label: Text(label ?? photoChipLabel(draft)),
+      label: Text(label ?? photoChipLabel(draft, translations: context.l10n)),
       selected: !warning,
       showCheckmark: false,
       backgroundColor: LumenColors.amber.withValues(alpha: 0.14),
@@ -247,9 +252,13 @@ class _PhotoChip extends StatelessWidget {
       ),
       onPressed: onTap,
       onDeleted: draft.clearPhotos,
-      deleteButtonTooltipMessage: 'Tirar a foto',
+      deleteButtonTooltipMessage: context.l10n.removePhoto,
       tooltip: warning
-          ? (state!.reason ?? 'Falta baixar um componente para usar a foto.')
+          ? state!.readiness == Readiness.needsDownload
+                ? context.l10n.photoComponentMissing
+                : context.l10n.localeName == 'pt'
+                ? state!.reason ?? context.l10n.modelDoesNotUsePhoto
+                : context.l10n.modelDoesNotUsePhoto
           : null,
     );
   }

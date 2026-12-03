@@ -1,5 +1,6 @@
 import '../../../core/engine/run_events.dart';
 import '../../../core/engine/run_session.dart';
+import '../../../l10n/localization.dart';
 
 /// As palavras do palco do Jeveration para uma passada.
 ///
@@ -8,8 +9,9 @@ import '../../../core/engine/run_session.dart';
 /// backbone são as 432 consultas densas (24 × 18, uma por pedaço da foto), a cabeça lê a
 /// profundidade da foto (o relevo, na Luz) e o motor anima a foto quadro a quadro num GIF.
 class JevWords {
-  JevWords(RunSession session)
-    : animated = session.animates,
+  JevWords(RunSession session, [AppLocalizations? translations])
+    : l10n = translations ?? portugueseCopy,
+      animated = session.animates,
       relief = session.task == 'giflight',
       reused =
           session.animates &&
@@ -19,6 +21,7 @@ class JevWords {
 
   /// O pedido é um efeito animado: sai um GIF.
   final bool animated;
+  final AppLocalizations l10n;
 
   /// A Luz lê as normais da superfície (o relevo); a Foto 3D e o Foco, a profundidade.
   final bool relief;
@@ -28,8 +31,8 @@ class JevWords {
   final bool reused;
 
   /// O que a cabeça lê num efeito animado, sem e com o artigo.
-  String get _map => relief ? 'relevo' : 'profundidade';
-  String get _theMap => relief ? 'o relevo' : 'a profundidade';
+  String get _map => relief ? l10n.relief : l10n.depth;
+  String get _theMap => relief ? l10n.theRelief : l10n.theDepth;
 
   /// A grade do mosaico antes do primeiro evento: os 128 tokens em 16 × 8, ou as 432 consultas
   /// densas em 24 × 18.
@@ -38,91 +41,91 @@ class JevWords {
 
   // --- Etiquetas do palco --------------------------------------------------------------------
 
-  String get readingTag => animated ? 'LENDO A FOTO' : 'LENDO O PROMPT';
+  String get readingTag =>
+      animated ? l10n.readingPhotoTag : l10n.readingPromptTag;
 
   String get deciding => animated
-      ? 'DECIDINDO · ${_map.toUpperCase()}'
-      : 'DECIDINDO · 128 CÓDIGOS';
+      ? l10n.decidingMapTag(_map.toUpperCase())
+      : l10n.decidingCodesTag;
 
   /// Os códigos de uma passada ([name]: "CÓDIGOS", ou "1ª ESCOLHA" e "REVISÃO" no modo "Refinado").
-  String decided(JevGrid grid, {String name = 'CÓDIGOS'}) => animated
+  String decided(JevGrid grid, {String? name}) => animated
       ? '${_map.toUpperCase()} · ${grid.width}×${grid.height}'
-      : '$name · CONFIANÇA ${(grid.meanValue * 100).round()}%';
+      : l10n.codesConfidenceTag(
+          name ?? l10n.codesTag,
+          (grid.meanValue * 100).round(),
+        );
 
-  String finished(int width, int height) =>
-      animated ? 'GIF · $width×$height' : 'IMAGEM · $width×$height';
+  String finished(int width, int height) => animated
+      ? 'GIF · $width×$height'
+      : l10n.imageDimensionsTag(width, height);
 
   /// O quadro do decodificador, ou o do GIF, em [index] de [count].
   String frameTag(int index, int count, {required bool live}) => animated
-      ? '${live ? 'ANIMANDO · ' : ''}QUADRO $index/$count'
-      : '${live ? 'PINTANDO · ' : ''}CAMADA $index/$count';
+      ? l10n.frameTag(live ? l10n.animatingTagPrefix : '', index, count)
+      : l10n.layerProgressTag(live ? l10n.paintingTagPrefix : '', index, count);
 
   // --- Legendas do mosaico -------------------------------------------------------------------
 
-  String get layersCaption => animated
-      ? 'As 432 consultas densas, uma por pedaço da foto (24 × 18). Cor: o estado oculto de cada '
-            'uma em 3 componentes principais. Contorno aceso: o quanto mudou nesta camada.'
-      : 'Os 128 tokens de decisão, em 16 × 8. Cor: o estado oculto de cada um em 3 componentes '
-            'principais. Contorno aceso: o quanto mudou nesta camada.';
+  String get layersCaption =>
+      animated ? l10n.denseQueriesCaption : l10n.decisionTokensCaption;
 
   String get codesCaption => !animated
-      ? 'Os 128 códigos que a cabeça escolheu no codebook. Brilho: a confiança em cada um.'
+      ? l10n.chosenCodesCaption
       : relief
-      ? 'O relevo que a cabeça leu em cada pedaço da foto: a cor diz para onde a superfície olha.'
-      : 'A profundidade que a cabeça leu em cada pedaço da foto: claro e quente é perto, escuro é longe.';
+      ? l10n.reliefCaption
+      : l10n.depthCaption;
 
   String get waitingCaption => !animated
-      ? 'O prompt entra no modelo junto com 128 tokens de decisão, ainda todos iguais.'
+      ? l10n.promptEntersModel
       : reused
-      ? 'Esta foto já passou pelo modelo: o motor usa $_theMap que leu nela e vai direto aos quadros.'
-      : 'A foto entra no modelo junto com 432 consultas, uma por pedaço dela.';
+      ? l10n.reusedPhotoCaption(_theMap)
+      : l10n.photoEntersModel;
 
   /// Antes do primeiro evento, embaixo de "Carregando o modelo".
-  String get outline => animated
-      ? 'A foto entra com 432 consultas: 32 camadas pensam, a cabeça lê $_theMap e o motor anima a foto.'
-      : 'Uma passada só: 32 camadas pensam, a cabeça escolhe 128 códigos, 24 camadas pintam.';
+  String get outline =>
+      animated ? l10n.animateOutline(_theMap) : l10n.singlePassOutline;
 
   // --- Trilha e etapas -----------------------------------------------------------------------
 
   /// O último trecho da trilha e da linha de etapas.
-  String get paintSegment => animated ? 'ANIMAR' : 'PINTAR';
-  String get paintStage => animated ? 'Animar' : 'Pintar';
-  String get textStage => animated ? 'Foto' : 'Texto';
+  String get paintSegment => animated ? l10n.animateTag : l10n.paintTag;
+  String get paintStage => animated ? l10n.animate : l10n.paint;
+  String get textStage => animated ? l10n.photo : l10n.textStage;
 
-  String get readingStatus => animated ? 'lendo a foto' : 'lendo o prompt';
+  String get readingStatus => animated ? l10n.readingPhoto : l10n.readingPrompt;
   String get decidingStatus =>
-      animated ? 'lendo $_theMap' : 'escolhendo os códigos';
+      animated ? l10n.readingMap(_theMap) : l10n.choosingCodes;
   String get reviewingCodes =>
-      animated ? 'revendo $_theMap' : 'revendo os códigos';
+      animated ? l10n.reviewingMap(_theMap) : l10n.reviewingCodes;
 
   String codesLegend(JevGrid grid) => !animated
-      ? 'confiança média ${(grid.meanValue * 100).round()}%'
+      ? l10n.averageConfidence((grid.meanValue * 100).round())
       : relief
-      ? '${grid.width} × ${grid.height} consultas · cor é a direção da superfície'
-      : '${grid.width} × ${grid.height} consultas · claro é perto';
+      ? l10n.surfaceQueryLegend(grid.width, grid.height)
+      : l10n.depthQueryLegend(grid.width, grid.height);
 
   String frameLegend(int index, int count) => animated
-      ? 'quadro $index de $count do GIF'
-      : 'camada $index do decodificador';
+      ? l10n.gifFrameLegend(index, count)
+      : l10n.decoderLayerLegend(index);
 
-  String get heightLegend => animated
-      ? 'altura: mudança · leitura · detalhe'
-      : 'altura: mudança · confiança · detalhe';
+  String get heightLegend =>
+      animated ? l10n.heightReadLegend : l10n.heightConfidenceLegend;
 
   /// O começo do resumo da passada pronta: as camadas que pensaram, ou o mapa guardado.
   String layersDone(int layers) => !reused
-      ? '$layers camadas'
+      ? l10n.layerCount(layers)
       : relief
-      ? 'relevo já lido'
-      : 'profundidade já lida';
+      ? l10n.reliefAlreadyRead
+      : l10n.depthAlreadyRead;
 
   // --- Leituras ------------------------------------------------------------------------------
 
   /// O rótulo dos quadros nas leituras ao vivo e na linha compacta.
-  String get framesLabel => animated ? 'quadros' : 'pintura';
+  String get framesLabel => animated ? l10n.framesLower : l10n.paintingLower;
   String get paintReading => animated ? 'animar' : 'pintar';
 
   /// A linha compacta depois que a cabeça decidiu.
   String codesLine(JevGrid grid) =>
-      animated ? '$_map ${grid.width}×${grid.height}' : '128 códigos';
+      animated ? '$_map ${grid.width}×${grid.height}' : l10n.codes128;
 }

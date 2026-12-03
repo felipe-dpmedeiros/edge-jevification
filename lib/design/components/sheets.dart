@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../kit/design.dart' show showAppSheet;
+import '../../l10n/localization.dart';
 
 /// Abre uma folha do app: alça, cantos de 28 e 190 ms, como o kit de Material 3 mede.
 Future<T?> showLumenSheet<T>(
@@ -127,7 +128,7 @@ Future<T?> showChoiceSheet<T>(
       ],
       TextButton(
         onPressed: () => Navigator.pop(sheet),
-        child: const Text('Cancelar'),
+        child: Text(context.l10n.cancel),
       ),
     ],
   ),

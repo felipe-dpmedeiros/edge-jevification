@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import io.github.felipedpmedeiros.edgejevification.R
+import io.github.felipedpmedeiros.edgejevification.appLanguageContext
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -102,7 +104,7 @@ class ModelDownloadService : Service() {
                 if (runningThread?.isAlive == true) {
                     return START_NOT_STICKY
                 }
-                startForegroundCompat(buildNotification("Preparando download de ${pack.shortName}…", indeterminate = true))
+                startForegroundCompat(buildNotification(appLanguageContext().getString(R.string.model_download_preparing, pack.shortName), indeterminate = true))
                 cancelFlag.set(false)
                 DownloadState.reset(pack.id, pack.totalBytes)
                 DownloadState.phase = "downloading"
@@ -129,7 +131,12 @@ class ModelDownloadService : Service() {
             check(store.isInstalled(pack.artifacts)) { "Os arquivos foram baixados, mas a validação final falhou." }
             DownloadState.downloadedBytes = pack.totalBytes
             DownloadState.phase = "ready"
-            notifyFinal("${pack.shortName} pronto para ${if ((pack as? ImagePack)?.supportsEditing == true) "gerar e editar imagens" else "gerar imagens"}.")
+            val message = if ((pack as? ImagePack)?.supportsEditing == true) {
+                R.string.model_download_ready_edit
+            } else {
+                R.string.model_download_ready
+            }
+            notifyFinal(appLanguageContext().getString(message, pack.shortName))
         } catch (error: InterruptedException) {
             DownloadState.phase = "cancelled"
             DownloadState.error = null
@@ -140,7 +147,7 @@ class ModelDownloadService : Service() {
             Log.e(TAG, "download failed", error)
             DownloadState.phase = "failed"
             DownloadState.error = error.message ?: error.javaClass.simpleName
-            notifyFinal("Falha no download: ${DownloadState.error}")
+            notifyFinal(appLanguageContext().getString(R.string.model_download_failed))
         } finally {
             DownloadState.updatedAtMs = System.currentTimeMillis()
             DownloadState.bytesPerSecond = 0L
@@ -295,15 +302,16 @@ class ModelDownloadService : Service() {
         lastNotificationAt = now
         val percent = if (pack.totalBytes > 0) (DownloadState.downloadedBytes * 100 / pack.totalBytes).toInt() else 0
         val speedMb = DownloadState.bytesPerSecond / 1_000_000.0
+        val copy = appLanguageContext()
         val label = when (artifact.kind) {
             ArtifactKind.TEXT_ENCODER -> "backbone"
-            ArtifactKind.TEXT_ENCODER_VISION -> "torre de visão"
-            ArtifactKind.LORA -> "adaptador"
-            ArtifactKind.CHECKPOINT -> "cabeça e decodificador"
-            ArtifactKind.DECODER_SOURCE -> "ramo da foto"
-            ArtifactKind.DENSE_HEADS -> "profundidade e normais"
+            ArtifactKind.TEXT_ENCODER_VISION -> copy.getString(R.string.model_download_vision)
+            ArtifactKind.LORA -> copy.getString(R.string.model_download_adapter)
+            ArtifactKind.CHECKPOINT -> copy.getString(R.string.model_download_decoder)
+            ArtifactKind.DECODER_SOURCE -> copy.getString(R.string.model_download_photo_branch)
+            ArtifactKind.DENSE_HEADS -> copy.getString(R.string.model_download_depth_normals)
         }
-        val text = "${pack.shortName} · $label · $percent%" + if (speedMb > 0) " · ${"%.1f".format(speedMb)} MB/s" else ""
+        val text = "${pack.shortName} · $label · $percent%" + if (speedMb > 0) " · ${"%.1f".format(copy.resources.configuration.locales[0], speedMb)} MB/s" else ""
         notify(buildNotification(text, progress = percent, max = 100))
     }
 
@@ -331,14 +339,15 @@ class ModelDownloadService : Service() {
             Intent(this, ModelDownloadService::class.java).setAction(ACTION_CANCEL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val copy = appLanguageContext()
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Baixando modelo")
+            .setContentTitle(copy.getString(R.string.model_download_title))
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
-            .addAction(Notification.Action.Builder(null, "Cancelar", cancelIntent).build())
+            .addAction(Notification.Action.Builder(null, copy.getString(R.string.cancel_download), cancelIntent).build())
         if (indeterminate) builder.setProgress(0, 0, true) else if (max > 0) builder.setProgress(max, progress, false)
         return builder.build()
     }
@@ -357,9 +366,10 @@ class ModelDownloadService : Service() {
 
     private fun createChannel() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val copy = appLanguageContext()
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Downloads de modelos", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Progresso do download dos modelos de imagem"
+            NotificationChannel(CHANNEL_ID, copy.getString(R.string.model_download_channel), NotificationManager.IMPORTANCE_LOW).apply {
+                description = copy.getString(R.string.model_download_channel_description)
                 setShowBadge(false)
             },
         )
