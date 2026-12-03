@@ -7,7 +7,7 @@ commit, checks it, signs it with the project key, attests where it was built and
 
 - **`main`** changes only through pull requests whose CI checks (`Flutter`, `Android`) pass; force pushes and
   deleting the branch are blocked.
-- **Tags `v*` and `weights-*`** can only be created by the maintainers, and cannot be moved or deleted once
+- **Release tags (`v*`)** can only be created by the maintainers, and cannot be moved or deleted once
   pushed. **Releases are immutable**: once published, their files cannot be replaced or added to.
 - **The signing key** exists only as secrets of the `release` environment, which accepts nothing but tags `v*`.
   Pull requests, from forks or not, never see it; CI builds are signed with a throwaway debug key.
@@ -59,16 +59,9 @@ gh secret set ANDROID_KEY_ALIAS --env release --body release
 
 ## The weights
 
-The APK does not carry the models. It downloads the backbone from Hugging Face and the converted Jeveration
-weights from the `weights-v1` release of this repository (`docs/BUILDING.md`, "The weights"). That release is
-made by hand, once per set of weights, after checking each file's SHA-256 against
-`android/app/src/main/kotlin/io/github/felipedpmedeiros/edgejevification/engine/ModelCatalog.kt`:
-
-```sh
-gh release create weights-v1 jev-heads.gguf jev-lora.gguf jev-source.gguf \
-  --title "Weights v1" --notes-file release-notes-weights-v1.md
-```
-
-Upload every file in that one command: the release is immutable once published. Changing or adding a file
-means a new release (`weights-v2`) and new hashes in `ModelCatalog.kt`, which also keeps installed apps from
-downloading a file that fails their check.
+The APK does not carry the models: it downloads them from Hugging Face (`docs/BUILDING.md`, "The weights"). The
+converted Jeveration weights live in [felipedpm/Jeveration-GGUF](https://huggingface.co/felipedpm/Jeveration-GGUF),
+whose model card credits the original model. The app pins every file to one commit, with its size and SHA-256, in
+`android/app/src/main/kotlin/io/github/felipedpmedeiros/edgejevification/engine/ModelCatalog.kt`, so uploading new
+weights changes nothing for installed apps. To ship them, point `WEIGHTS_REVISION` at the new commit, update the
+sizes and hashes, and release a new version.

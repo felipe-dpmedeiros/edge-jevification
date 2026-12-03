@@ -11,8 +11,9 @@ Only the latest release gets fixes.
 ## Scope
 
 - The Android app and its native engine (`native/lumenjev`), including how it reads photos and model files.
-- The model downloads: the app fetches each file over HTTPS from Hugging Face or from this repository's
-  releases and checks it against the SHA-256 pinned in `ModelCatalog.kt` before using it.
+- The model downloads: the app fetches each file over HTTPS from Hugging Face, at a pinned revision, and checks
+  it against the SHA-256 pinned in `ModelCatalog.kt` before using it. The converted Jeveration weights are in
+  [felipedpm/Jeveration-GGUF](https://huggingface.co/felipedpm/Jeveration-GGUF).
 - The build and release pipeline in `.github/workflows`.
 
 Problems in llama.cpp, Flutter or the models themselves belong to those projects, though a report here is welcome

@@ -40,7 +40,8 @@ image at once, so there are no diffusion steps, just **one forward pass**. On a 
 
 Get the APK from the [Releases](https://github.com/felipe-dpmedeiros/edge-jevification/releases/latest) page and
 install it (Android asks you to allow installs from your browser or file manager). The app downloads the models
-the first time you use it. Every release is built and signed by this repository's
+from Hugging Face the first time you use it: the Qwen3.5-4B backbone as published, and the Jeveration weights
+converted for ggml from [felipedpm/Jeveration-GGUF](https://huggingface.co/felipedpm/Jeveration-GGUF). Every release is built and signed by this repository's
 [Release workflow](.github/workflows/release.yml); [SECURITY.md](SECURITY.md) shows how to verify an APK and how
 to report a vulnerability.
 

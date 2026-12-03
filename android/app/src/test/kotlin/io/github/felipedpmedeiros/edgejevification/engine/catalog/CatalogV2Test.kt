@@ -93,8 +93,7 @@ class CatalogV2Test {
             assertNotNull(pack.artifact(artifact.kind))
         }
         assertEquals("https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf", ModelCatalog.jevBackbone.url)
-        assertTrue(ModelCatalog.jevHeads.url.startsWith("https://github.com/"))
-        assertTrue(ModelCatalog.jevHeads.url.endsWith("/releases/download/weights-v1/jev-heads.gguf"))
+        assertEquals("https://huggingface.co/felipedpm/Jeveration-GGUF/resolve/218ebd49ec606eea9f1940dfe1386c75f2967ef3/jev-heads.gguf", ModelCatalog.jevHeads.url)
         // ~4.3 GB to generate, ~0.4 GB more to edit.
         assertEquals(4_284_694_048L, ModelCatalog.jeveration.totalBytes)
         assertEquals(4_669_950_496L, pack.totalBytes)
