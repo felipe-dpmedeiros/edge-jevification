@@ -1,0 +1,61 @@
+diff --git a/src/llama-adapter.cpp b/src/llama-adapter.cpp
+index 824601e..68db458 100644
+--- a/src/llama-adapter.cpp
++++ b/src/llama-adapter.cpp
+@@ -148,6 +148,29 @@ llama_adapter_lora_weight * llama_adapter_lora::get_weight(ggml_tensor * w) {
+     return nullptr;
+ }
+ 
++// true when `buft` (an extra buffer type of the CPU, i.e. the repack one) takes `w` as the weight of a MUL_MAT
++static bool lora_mm_buft_supported(ggml_backend_buffer_type_t buft, const ggml_tensor * w) {
++    auto * cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
++    if (!cpu_dev || ggml_n_dims(w) != 2) {
++        return false;
++    }
++    ggml_init_params params = {
++        /*.mem_size   =*/ ggml_tensor_overhead()*8,
++        /*.mem_buffer =*/ NULL,
++        /*.no_alloc   =*/ true,
++    };
++    ggml_context_ptr ctx { ggml_init(params) };
++    if (!ctx) {
++        return false;
++    }
++    ggml_backend_buffer_ptr buf { ggml_backend_buft_alloc_buffer(buft, 0) };
++    ggml_tensor * wt = ggml_new_tensor_2d(ctx.get(), w->type, w->ne[0], w->ne[1]);
++    ggml_tensor * x  = ggml_new_tensor_2d(ctx.get(), GGML_TYPE_F32, w->ne[0], 4);
++    ggml_tensor * op = ggml_mul_mat(ctx.get(), wt, x);
++    wt->buffer = buf.get();
++    return ggml_backend_dev_supports_op(cpu_dev, op);
++}
++
+ static void llama_adapter_lora_init_impl(llama_model & model, FILE * file, llama_adapter_lora & adapter) {
+     ggml_context * ctx_init;
+     gguf_init_params meta_gguf_params = {
+@@ -345,6 +368,11 @@ static void llama_adapter_lora_init_impl(llama_model & model, FILE * file, llama
+         // do not load loras to extra buffer types (i.e. bufts for repacking) -> use the CPU in that case
+         for (auto & ex : buft_extra) {
+             if (ex == buft) {
++                // unless the buffer type takes both matrices as matmul weights: a quantized LoRA then runs on the
++                // same repacked kernels as the base weights instead of the plain row-by-row dot product
++                if (!is_token_embd && lora_mm_buft_supported(buft, w.a) && lora_mm_buft_supported(buft, w.b)) {
++                    break;
++                }
+                 LLAMA_LOG_WARN("%s: lora for '%s' cannot use buft '%s', fallback to CPU\n", __func__, model_tensor->name, ggml_backend_buft_name(buft));
+ 
+                 auto * cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index a96577f..32cf7ce 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -1877,7 +1877,9 @@ ggml_tensor * llm_graph_context::build_lora_mm(
+                 ggml_mul_mat(ctx0, lw->a, cur)
+                 );
+ 
+-        ab_cur = ggml_scale(ctx0, ab_cur, scale);
++        if (scale != 1.0f) {
++            ab_cur = ggml_scale(ctx0, ab_cur, scale);
++        }
+         res = ggml_add(ctx0, res, ab_cur);
+     }
+ 

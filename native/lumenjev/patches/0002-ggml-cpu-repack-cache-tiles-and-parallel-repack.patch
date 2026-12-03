@@ -1,0 +1,574 @@
+diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
+index f515c57..ef57a5c 100644
+--- a/ggml/src/ggml-cpu/repack.cpp
++++ b/ggml/src/ggml-cpu/repack.cpp
+@@ -17,6 +17,16 @@
+ #include <cstdio>  // for GGML_ASSERT
+ 
+ #include "repack.h"
++#include <thread>
++#include <vector>
++
++// bytes of one operand (weights or activations) per cache-resident GEMM tile, and the widest batch that is tiled
++#ifndef JEV_GEMM_TILE_BYTES
++#define JEV_GEMM_TILE_BYTES (128 * 1024)
++#endif
++#ifndef JEV_GEMM_TILE_MAX_ROWS
++#define JEV_GEMM_TILE_MAX_ROWS 256
++#endif
+ 
+ #if defined(__GNUC__)
+ #pragma GCC diagnostic ignored "-Woverlength-strings"
+@@ -3538,6 +3548,28 @@ static block_q2_Kx16 make_block_q2_Kx16(const block_q2_K * in, unsigned int blck
+     return out;
+ }
+ 
++// Repacking a model takes half of its load time on one core. The groups of interleaved rows are independent, so
++// tensors above ~1 MB are split over up to JEV_REPACK_THREADS threads.
++#ifndef JEV_REPACK_THREADS
++#define JEV_REPACK_THREADS 4
++#endif
++template <typename F> static void jev_repack_parallel(int n_groups, int64_t group_bytes, F && fn) {
++    int n_threads = (int) std::thread::hardware_concurrency();
++    n_threads = MAX(1, MIN(n_threads, JEV_REPACK_THREADS));
++    if (n_groups < 2 * n_threads || (int64_t) n_groups * group_bytes < (1 << 20)) {
++        n_threads = 1;
++    }
++    std::vector<std::thread> workers;
++    workers.reserve(n_threads);
++    for (int t = 1; t < n_threads; t++) {
++        workers.emplace_back([&fn, t, n_threads, n_groups] { fn((int) ((int64_t) n_groups * t / n_threads), (int) ((int64_t) n_groups * (t + 1) / n_threads)); });
++    }
++    fn(0, (int) ((int64_t) n_groups / n_threads));
++    for (auto & w : workers) {
++        w.join();
++    }
++}
++
+ static int repack_q4_0_to_q4_0_4_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
+     GGML_ASSERT(t->type == GGML_TYPE_Q4_0);
+     GGML_ASSERT(interleave_block == 4 || interleave_block == 8);
+@@ -3555,15 +3587,22 @@ static int repack_q4_0_to_q4_0_4_bl(struct ggml_tensor * t, int interleave_block
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q4_0x4(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q4_0x4(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -3586,15 +3625,22 @@ static int repack_q4_K_to_q4_K_8_bl(struct ggml_tensor * t, int interleave_block
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i  = 0; i < nrows_interleaved; i++ ) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q4_Kx8(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q4_Kx8(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -3616,15 +3662,22 @@ static int repack_q4_K_to_q4_K_16_bl(struct ggml_tensor * t, int interleave_bloc
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i  = 0; i < nrows_interleaved; i++ ) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q4_Kx16(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q4_Kx16(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -3647,15 +3700,22 @@ static int repack_q2_K_to_q2_K_8_bl(struct ggml_tensor * t, int interleave_block
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q2_Kx8(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q2_Kx8(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -3712,15 +3772,22 @@ static int repack_q4_0_to_q4_0_16_bl(struct ggml_tensor * t, int interleave_bloc
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i  = 0; i < nrows_interleaved; i++ ) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q4_0x16(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q4_0x16(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -3746,15 +3813,22 @@ static int repack_q5_K_to_q5_K_8_bl(struct ggml_tensor *       t,
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q5_Kx8(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q5_Kx8(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ }
+ 
+@@ -3775,15 +3849,22 @@ static int repack_q6_K_to_q6_K_8_bl(struct ggml_tensor * t, int interleave_block
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q6_Kx8(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q6_Kx8(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ }
+ 
+@@ -3804,15 +3885,22 @@ static int repack_q4_0_to_q4_0_8_bl(struct ggml_tensor * t, int interleave_block
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i  = 0; i < nrows_interleaved; i++ ) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q4_0x8(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q4_0x8(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -3838,15 +3926,22 @@ static int repack_q8_0_to_q8_0_4_bl(struct ggml_tensor *       t,
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q8_0x4(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q8_0x4(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ }
+ 
+@@ -3870,15 +3965,22 @@ static int repack_q1_0_to_q1_0_4_bl(struct ggml_tensor *       t,
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q1_0x4(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q1_0x4(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ }
+ 
+@@ -3924,15 +4026,22 @@ static int repack_q8_0_to_q8_0_16_bl(struct ggml_tensor *       t,
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_q8_0x16(tmp, interleave_block);
+             }
+-            *dst++ = make_block_q8_0x16(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ }
+ 
+@@ -3990,15 +4099,22 @@ static int repack_iq4_nl_to_iq4_nl_4_bl(struct ggml_tensor * t, int interleave_b
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_iq4_nlx4(tmp, interleave_block);
+             }
+-            *dst++ = make_block_iq4_nlx4(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -4047,15 +4163,22 @@ static int repack_iq4_nl_to_iq4_nl_8_bl(struct ggml_tensor * t, int interleave_b
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_iq4_nlx8(tmp, interleave_block);
+             }
+-            *dst++ = make_block_iq4_nlx8(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -4104,15 +4227,22 @@ static int repack_iq4_nl_to_iq4_nl_16_bl(struct ggml_tensor * t, int interleave_
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_iq4_nlx16(tmp, interleave_block);
+             }
+-            *dst++ = make_block_iq4_nlx16(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -4161,15 +4291,22 @@ static int repack_mxfp4_to_mxfp4_4_bl(struct ggml_tensor * t, int interleave_blo
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_mxfp4x4(tmp, interleave_block);
+             }
+-            *dst++ = make_block_mxfp4x4(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -4218,15 +4355,22 @@ static int repack_mxfp4_to_mxfp4_8_bl(struct ggml_tensor * t, int interleave_blo
+         return -1;
+     }
+ 
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
+-            for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++    // each group of interleaved rows is independent: split the groups over a few threads
++    jev_repack_parallel(nrow / nrows_interleaved, (int64_t) nblocks * sizeof(*dst), [&](int g0, int g1) {
++        std::remove_const_t<std::remove_reference_t<decltype(*src)>> tmp[16];   // nrows_interleaved <= 16 (MSVC rejects the captured constant as a bound)
++        auto * s = src + (int64_t) g0 * nrows_interleaved * nblocks;
++        auto * d = dst + (int64_t) g0 * nblocks;
++        for (int g = g0; g < g1; g++) {
++            for (int64_t x = 0; x < nblocks; x++) {
++                for (int i = 0; i < nrows_interleaved; i++) {
++                    tmp[i] = s[x + i * nblocks];
++                }
++                *d++ = make_block_mxfp4x8(tmp, interleave_block);
+             }
+-            *dst++ = make_block_mxfp4x8(dst_tmp, interleave_block);
++            s += nrows_interleaved * nblocks;
+         }
+-        src += nrows_interleaved * nblocks;
+-    }
++    });
++    GGML_UNUSED(dst_tmp);
+     return 0;
+ 
+     GGML_UNUSED(data_size);
+@@ -4634,16 +4778,33 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
+ 
+         GGML_ASSERT(src1_ptr + src1_col_stride * nrows <= (const char *) params->wdata + params->wsize);
+ 
+-        // If there are more than three rows in src1, use gemm; otherwise, use gemv.
+-        if (nrows > 3) {
+-            gemm<BLOC_TYPE, INTER_SIZE, NB_COLS, PARAM_TYPE>(ne00, (float *) (dst_ptr) + src0_start, nb1 / nb0,
+-                                                             src0_ptr + src0_start * nb01, src1_ptr,
+-                                                             nrows - (nrows % 4), ncols);
+-        }
+-        for (int iter = nrows - (nrows % 4); iter < nrows; iter++) {
+-            gemv<BLOC_TYPE, INTER_SIZE, NB_COLS, PARAM_TYPE>(ne00, (float *) (dst_ptr + (iter * nb1)) + src0_start,
+-                                                             ne01, src0_ptr + src0_start * nb01,
+-                                                             src1_ptr + (src1_col_stride * iter), 1 /* nrows */, ncols);
++        // The kernels loop the activation groups outermost: a chunk whose weights do not fit the L2 cache is read
++        // again from memory for every 4 activation rows. For batches of up to JEV_GEMM_TILE_MAX_ROWS rows, block the
++        // chunk in 2D so that one tile of weights and one tile of activations stay cache resident (wide batches keep
++        // the original sweep: there the sequential weight stream already saturates the prefetcher and tiles cost time).
++        const int64_t nrows4  = nrows - (nrows % 4);
++        const bool    tile_2d = nrows4 > 0 && nrows4 <= JEV_GEMM_TILE_MAX_ROWS;
++        int64_t wc = tile_2d ? (int64_t) (JEV_GEMM_TILE_BYTES / nb01) : ncols;
++        wc = (wc / NB_COLS) * NB_COLS;
++        wc = MAX(wc, (int64_t) NB_COLS);
++        int64_t ac = tile_2d ? (int64_t) (JEV_GEMM_TILE_BYTES / src1_col_stride) : nrows4;
++        ac = (ac / 4) * 4;
++        ac = MAX(ac, (int64_t) 4);
++
++        for (int64_t x0 = 0; x0 < ncols; x0 += wc) {
++            const int64_t xn    = MIN(wc, ncols - x0);
++            const char *  w_ptr = src0_ptr + (src0_start + x0) * nb01;
++            // If there are more than three rows in src1, use gemm; otherwise, use gemv.
++            for (int64_t y0 = 0; y0 < nrows4; y0 += ac) {
++                const int64_t yn = MIN(ac, nrows4 - y0);
++                gemm<BLOC_TYPE, INTER_SIZE, NB_COLS, PARAM_TYPE>(ne00, (float *) (dst_ptr + y0 * nb1) + src0_start + x0, nb1 / nb0,
++                                                                 w_ptr, src1_ptr + y0 * src1_col_stride, yn, xn);
++            }
++            for (int64_t iter = nrows4; iter < nrows; iter++) {
++                gemv<BLOC_TYPE, INTER_SIZE, NB_COLS, PARAM_TYPE>(ne00, (float *) (dst_ptr + (iter * nb1)) + src0_start + x0,
++                                                                 ne01, w_ptr,
++                                                                 src1_ptr + (src1_col_stride * iter), 1 /* nrows */, xn);
++            }
+         }
+     }
+ 

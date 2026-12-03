@@ -38,7 +38,9 @@ foreach(patch IN LISTS JEV_LLAMA_PATCHES)
       COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace "${patch}"
       WORKING_DIRECTORY "${LLAMA_DIR}" RESULT_VARIABLE apply_result ERROR_VARIABLE apply_error)
     if(NOT apply_result EQUAL 0)
-      message(FATAL_ERROR "could not apply ${patch_name} to ${LLAMA_DIR} (is it llama.cpp v1.1.0?):\n${apply_error}")
+      message(FATAL_ERROR "could not apply ${patch_name} to ${LLAMA_DIR} (is it llama.cpp v1.1.0?). A checkout that "
+                          "carries an older version of these patches has to be reset first: "
+                          "git -C \"${LLAMA_DIR}\" checkout -- .\n${apply_error}")
     endif()
     message(STATUS "lumenjev: applied ${patch_name} to llama.cpp")
   endif()
@@ -62,8 +64,14 @@ add_library(lumenjev_core STATIC
   src/jev_clip.cpp
   src/jev_head.cpp
   src/jev_decoder.cpp
+  src/jev_kernels.cpp
   src/jev_vision.cpp
   src/jev_pipeline.cpp)
+# The engine's own kernels use fp16 NEON arithmetic: they need the same ARM arch flags as ggml-cpu (without them, or
+# on another CPU, the file compiles to stubs and the engine stays on ggml's graph).
+if(GGML_CPU_ARM_ARCH)
+  set_source_files_properties(src/jev_kernels.cpp PROPERTIES COMPILE_OPTIONS "-march=${GGML_CPU_ARM_ARCH}")
+endif()
 target_include_directories(lumenjev_core PUBLIC src "${JEV_VOCAB_DIR}")
 target_link_libraries(lumenjev_core PUBLIC llama ggml mtmd)
 
