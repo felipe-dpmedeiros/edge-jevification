@@ -80,6 +80,10 @@ mixin ImageCreateFlows<T extends StatefulWidget> on State<T> {
       photoMode: photos.isEmpty ? null : draft.photoMode.wire,
       strength: draft.strength,
       jevTask: jevTask?.wire,
+      // Num GIF, a run diz qual efeito está saindo.
+      runLabel: jevTask != null && jevTask.animated
+          ? '${jevTask.label} · GIF'
+          : null,
     );
     if (!mounted || image == null) return;
     HapticFeedback.mediumImpact();

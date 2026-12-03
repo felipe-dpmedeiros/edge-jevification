@@ -191,6 +191,8 @@ class _CompactStrip extends StatelessWidget {
             child: Text(
               image == null
                   ? 'Pronto para gerar${card == null ? '' : ' com ${card.name}'}'
+                  : image!.result.isAnimated
+                  ? 'Último GIF · ${image!.result.width} × ${image!.result.height}'
                   : 'Última imagem · ${image!.result.width} × ${image!.result.height}',
               style: text.bodyMedium,
               maxLines: 2,

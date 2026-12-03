@@ -27,6 +27,7 @@ sealed class RunEvent {
         height: _int(map['height']),
         seed: _int(map['seed']),
         simulated: map['simulated'] == true,
+        task: map['task'] as String?,
         passes: _int(map['passes']),
       ),
       'phase' => RunPhaseChanged(t, map['phase'] as String? ?? ''),
@@ -107,11 +108,16 @@ class RunStarted extends RunEvent {
     required this.height,
     required this.seed,
     this.simulated = false,
+    this.task,
     this.passes = 0,
   });
 
   /// `generate`, ou `reference` quando o pedido traz uma foto para editar.
   final String kind;
+
+  /// A tarefa do Jeveration com a foto (`anime`… `depth`, ou um efeito animado: `gif3d`,
+  /// `giffocus`, `giflight`); nula sem foto.
+  final String? task;
   final String modelId;
   final String modelName;
   final String family;

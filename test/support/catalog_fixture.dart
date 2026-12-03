@@ -1,9 +1,9 @@
 /// O catálogo v2 que o host manda, para testes de widget e de controlador.
 ///
 /// O app só tem o cartão do Jeveration: as receitas `instant` (uma passada) e `refined` (duas),
-/// as duas a 512 × 512 e com os mesmos arquivos, e o complemento `vision` (torre de visão + ramo
-/// da foto), que liga a edição de fotos. Ids, textos, arquivos e bytes espelham `ImageCards.kt`,
-/// `CatalogV2.kt` e `ModelCatalog.kt`.
+/// as duas a 512 × 512 e com os mesmos arquivos, e o complemento `vision` (torre de visão, ramo
+/// da foto e cabeças densas), que liga a edição de fotos e os GIFs animados. Ids, textos,
+/// arquivos e bytes espelham `ImageCards.kt`, `CatalogV2.kt` e `ModelCatalog.kt`.
 library;
 
 /// Só texto para imagem.
@@ -17,14 +17,15 @@ const jevLoraBytes = 518089568;
 const jevHeadsBytes = 1025666592;
 const jevVisionBytes = 366894560;
 const jevSourceBytes = 18361888;
+const jevDenseBytes = 42213632;
 
 /// O que o pacote de texto para imagem ocupa (4,28 GB).
 const jevBaseBytes = jevBackboneBytes + jevLoraBytes + jevHeadsBytes;
 
-/// O complemento "Editar fotos" (385 MB).
-const jevAddOnBytes = jevVisionBytes + jevSourceBytes;
+/// O complemento "Editar fotos" (427 MB).
+const jevAddOnBytes = jevVisionBytes + jevSourceBytes + jevDenseBytes;
 
-/// O pacote com edição (4,67 GB).
+/// O pacote com edição (4,71 GB).
 const jevEditBytes = jevBaseBytes + jevAddOnBytes;
 
 /// Segundos de referência de cada modo a 512 px (`referenceSeconds` das receitas).
@@ -33,6 +34,9 @@ const jevRefinedSeconds = 17;
 
 const _repo = 'felipedpm/Jeveration-GGUF';
 const _weightsRevision = '218ebd49ec606eea9f1940dfe1386c75f2967ef3';
+
+/// O commit do mesmo repositório que trouxe as cabeças densas.
+const _denseRevision = 'cf3dbf7ca3a6992a1546c8c7f721b4b733527020';
 
 Map<String, Object?> _component(
   String kind,
@@ -237,7 +241,8 @@ Map<Object?, Object?> catalogFixture({
             'label': 'Editar fotos',
             'summary':
                 'Torre de visão do Qwen3.5-4B: anime, Ghibli, aquarela e colorir a partir de '
-                'uma foto, e desenho ou mapa de profundidade virando imagem.',
+                'uma foto, desenho ou profundidade virando imagem, e GIFs animados da foto '
+                '(Foto 3D, Foco e Luz).',
             'bytes': jevAddOnBytes,
             'unlocks': const ['reference_edit'],
           },
@@ -288,6 +293,16 @@ Map<Object?, Object?> catalogFixture({
             'jev-source.gguf',
             _weightsRevision,
             jevSourceBytes,
+            ready: addOnReady,
+            role: 'addOn:vision',
+          ),
+          _component(
+            'DENSE_HEADS',
+            'Profundidade e normais (GIFs)',
+            _repo,
+            'jev-dense.gguf',
+            _denseRevision,
+            jevDenseBytes,
             ready: addOnReady,
             role: 'addOn:vision',
           ),

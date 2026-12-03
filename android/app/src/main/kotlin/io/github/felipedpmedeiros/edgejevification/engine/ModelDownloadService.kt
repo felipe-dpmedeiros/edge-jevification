@@ -301,6 +301,7 @@ class ModelDownloadService : Service() {
             ArtifactKind.LORA -> "adaptador"
             ArtifactKind.CHECKPOINT -> "cabeça e decodificador"
             ArtifactKind.DECODER_SOURCE -> "ramo da foto"
+            ArtifactKind.DENSE_HEADS -> "profundidade e normais"
         }
         val text = "${pack.shortName} · $label · $percent%" + if (speedMb > 0) " · ${"%.1f".format(speedMb)} MB/s" else ""
         notify(buildNotification(text, progress = percent, max = 100))

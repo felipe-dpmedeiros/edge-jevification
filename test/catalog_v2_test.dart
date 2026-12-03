@@ -117,10 +117,10 @@ void main() {
         );
         expect(before.readiness, Readiness.needsDownload);
         expect(before.addOn!.label, 'Editar fotos');
-        expect(before.bytes, jevVisionBytes + jevSourceBytes);
+        expect(before.bytes, jevVisionBytes + jevSourceBytes + jevDenseBytes);
         expect(
           before.downloadLabel('usar foto'),
-          'Baixar 385 MB para usar foto',
+          'Baixar 427 MB para usar foto',
         );
         // O mesmo cartão e a mesma receita, só com o complemento ligado.
         expect(before.target, withEdit);

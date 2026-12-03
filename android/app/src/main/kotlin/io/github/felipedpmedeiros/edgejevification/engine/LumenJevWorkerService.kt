@@ -49,11 +49,14 @@ class LumenJevWorkerService : Service() {
         const val KEY_REFINE = "jevRefine"
         /** Debug builds without the library: run [FakeJevEngine] instead of failing. */
         const val KEY_SIMULATE = "jevSimulate"
-        /** Edição: a tarefa (anime, ghibli, watercolor, colorize, hed, depth) e a torre de visão (mmproj). A foto, já
-         *  quadrada em 512 × 512, vem em [WorkerProtocol.KEY_INIT_IMAGE_PATH]; o prompt é a legenda (hed, depth). */
+        /** Edição: a tarefa (anime, ghibli, watercolor, colorize, hed, depth, ou um efeito animado: gif3d, giffocus,
+         *  giflight) e a torre de visão (mmproj). A foto, já quadrada em 512 × 512, vem em
+         *  [WorkerProtocol.KEY_INIT_IMAGE_PATH]; o prompt é a legenda (hed, depth). Os efeitos animados gravam um GIF. */
         const val KEY_TASK = "jevTask"
         const val KEY_VISION_PATH = "jevVisionPath"
         const val KEY_SOURCE_GGUF_PATH = "jevSourceGgufPath"  // jev-source.gguf
+        /** As cabeças densas (profundidade e normais): só os efeitos animados e a profundidade as recebem ([JevTasks.DENSE]). */
+        const val KEY_DENSE_GGUF_PATH = "jevDenseGgufPath"    // jev-dense.gguf
 
         const val CODE_ENGINE_MISSING = "JEV_ENGINE_MISSING"
 
@@ -263,7 +266,9 @@ class LumenJevWorkerService : Service() {
             val outputDir = File(request.getString(WorkerProtocol.KEY_OUTPUT_DIR) ?: filesDir.resolve("generated").path).apply { mkdirs() }
             val seed = request.getLong(WorkerProtocol.KEY_SEED, -1L)
             val prefix = request.getString(WorkerProtocol.KEY_OUTPUT_PREFIX) ?: "jeveration"
-            val destination = File(outputDir, "$prefix-${System.currentTimeMillis()}-$seed.png")
+            editTask = request.getString(KEY_TASK)?.takeIf { it.isNotBlank() }
+            // A PNG, or the looping GIF of an animated effect.
+            val destination = File(outputDir, "$prefix-${System.currentTimeMillis()}-$seed.${JevTasks.extension(editTask)}")
             val generationKv = linkedMapOf(
                 "prompt" to request.getString(WorkerProtocol.KEY_PROMPT).orEmpty(),
                 "seed" to seed.toString(),
@@ -272,13 +277,14 @@ class LumenJevWorkerService : Service() {
                 "rounds" to (1 + request.getInt(KEY_REFINE, 0).coerceIn(0, 2)).toString(),
             )
             // Edits: the engine loads the vision tower and the decoder's source branch on the first one and keeps the
-            // photo's tokens for the next variations.
-            editTask = request.getString(KEY_TASK)?.takeIf { it.isNotBlank() }
+            // photo's tokens for the next variations. The animated effects and depth also read the dense heads (depth
+            // estimates an ordinary photo's depth first); without them the engine answers JEV_DENSE_MISSING.
             editTask?.let { task ->
                 generationKv["task"] = task
                 request.getString(WorkerProtocol.KEY_INIT_IMAGE_PATH)?.let { generationKv["source_path"] = it }
                 request.getString(KEY_VISION_PATH)?.let { generationKv["mmproj_path"] = it }
                 request.getString(KEY_SOURCE_GGUF_PATH)?.let { generationKv["source_gguf"] = it }
+                if (task in JevTasks.DENSE) request.getString(KEY_DENSE_GGUF_PATH)?.let { generationKv["dense_gguf"] = it }
             }
 
             // Each stage's time, in the engine's own seconds. "Refinado" runs the backbone and the head twice, so a
@@ -331,10 +337,15 @@ class LumenJevWorkerService : Service() {
                 override fun onFrame(layer: Int, layers: Int, seconds: Float, w: Int, h: Int, rgb: ByteArray) {
                     if (w <= 0 || h <= 0 || rgb.size < w * h * 3) return
                     // 48 KB of RGB become ~5 KB of JPEG: the binder and the platform channel carry
-                    // every frame, and the run screen keeps all twelve for the replay.
+                    // every frame, and the run screen keeps all twelve for the replay. An animation sends
+                    // ~11 of its 512 × 512 frames (layer = frame, layers = frames), ~50 KB each.
                     val jpeg = jpegFromRgb(rgb, w, h)
                     runCatching { callback.onEvent(RunEvents.jevFrame(layer, layers, seconds, jpeg)) }
-                    if (foregroundActive && layer % 4 == 0) updateNotification("Pintando · camada $layer de $layers", progress = layer, max = layers)
+                    if (foregroundActive && JevTasks.isAnimated(editTask)) {
+                        updateNotification("Animando · quadro $layer de $layers", progress = layer, max = layers)
+                    } else if (foregroundActive && layer % 4 == 0) {
+                        updateNotification("Pintando · camada $layer de $layers", progress = layer, max = layers)
+                    }
                 }
 
                 override fun onConvert(file: String, done: Long, total: Long) {
@@ -442,12 +453,20 @@ class LumenJevWorkerService : Service() {
         }
     }
 
-    private fun stageLabel(stage: String): String = when (stage) {
-        "text" -> if (editTask != null) "Lendo a foto…" else "Lendo o prompt…"
-        "backbone" -> "Pensando…"
-        "head" -> "Escolhendo os códigos…"
-        "decode" -> "Pintando…"
-        else -> "Gerando…"
+    private fun stageLabel(stage: String): String {
+        val task = editTask
+        return when (stage) {
+            "text" -> if (task != null) "Lendo a foto…" else "Lendo o prompt…"
+            "backbone" -> "Pensando…"
+            // An animated effect decides the depth (3D photo, focus) or the normals (light) of the photo, not codes.
+            "head" -> when (task) {
+                "giflight" -> "Decidindo o relevo da foto…"
+                in JevTasks.ANIMATED -> "Decidindo a profundidade…"
+                else -> "Escolhendo os códigos…"
+            }
+            "decode" -> if (JevTasks.isAnimated(task)) "Animando…" else "Pintando…"
+            else -> "Gerando…"
+        }
     }
 
     private fun destroyContext() {
@@ -459,7 +478,7 @@ class LumenJevWorkerService : Service() {
         }
     }
 
-    /** The JSON next to the PNG, written before reporting: the gallery finds the image even if the UI process died. */
+    /** The JSON next to the image, written before reporting: the gallery finds it even if the UI process died. */
     private fun writeSidecar(request: Bundle, image: File, width: Int, height: Int, elapsedMs: Long, timings: org.json.JSONObject) {
         val template = request.getString(WorkerProtocol.KEY_SIDECAR)?.takeIf { it.isNotBlank() } ?: return
         runCatching {
@@ -660,7 +679,13 @@ class LumenJevWorkerService : Service() {
             val notification = Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_gallery)
                 .setContentTitle("Edge Jevification")
-                .setContentText(if (succeeded) "Imagem pronta." else "A geração falhou; abra o app para ver o motivo.")
+                .setContentText(
+                    when {
+                        !succeeded -> "A geração falhou; abra o app para ver o motivo."
+                        JevTasks.isAnimated(editTask) -> "Animação pronta."
+                        else -> "Imagem pronta."
+                    },
+                )
                 .setAutoCancel(true)
                 .setContentIntent(openAppIntent())
                 .build()

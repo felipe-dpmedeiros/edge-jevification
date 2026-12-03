@@ -36,8 +36,9 @@ class GalleryActions {
 }
 
 /// O visualizador da Galeria: rota própria, fundo preto, deslizar entre as imagens e pinça para
-/// ampliar. As ações ficam no chrome sobre mídia: Detalhes e Excluir em cima; Editar, Variação,
-/// Referência, Compartilhar e Mais embaixo.
+/// ampliar. As ações ficam no chrome sobre mídia: Compartilhar, Detalhes e Excluir em cima;
+/// Editar, Variação, Referência e Mais embaixo. Um GIF anima no lugar e embaixo tem só Recriar
+/// (o mesmo efeito em Editar) e Exportar: ele não vira foto de edição nem tem variação.
 class ImageViewer extends StatefulWidget {
   const ImageViewer({
     super.key,
@@ -294,38 +295,56 @@ class _ImageViewerState extends State<ImageViewer> {
               child: SafeArea(
                 top: false,
                 child: _ActionBar(
-                  actions: [
-                    _ViewerAction(
-                      icon: Icons.auto_fix_high_rounded,
-                      label: 'Editar',
-                      semantics: 'Editar esta imagem',
-                      onTap: item == null
-                          ? null
-                          : () => _leaveWith(widget.actions.edit),
-                    ),
-                    _ViewerAction(
-                      icon: Icons.shuffle_rounded,
-                      label: 'Variação',
-                      semantics: 'Variação: mesma descrição, outra semente',
-                      onTap: hasPrompt
-                          ? () => _leaveWith(widget.actions.variation)
-                          : null,
-                    ),
-                    _ViewerAction(
-                      icon: Icons.add_photo_alternate_outlined,
-                      label: 'Referência',
-                      semantics: 'Usar como referência em Criar',
-                      onTap: item == null
-                          ? null
-                          : () => _leaveWith(widget.actions.useAsReference),
-                    ),
-                    _ViewerAction(
-                      icon: Icons.more_horiz_rounded,
-                      label: 'Mais',
-                      semantics: 'Mais: exportar, recriar, copiar descrição',
-                      onTap: item == null ? null : _more,
-                    ),
-                  ],
+                  actions: item != null && item.isAnimated
+                      ? [
+                          _ViewerAction(
+                            icon: Icons.replay_rounded,
+                            label: 'Recriar',
+                            semantics: 'Recriar: o mesmo efeito em Editar',
+                            onTap: () => _leaveWith(widget.actions.recreate),
+                          ),
+                          _ViewerAction(
+                            icon: Icons.save_alt_rounded,
+                            label: 'Exportar',
+                            semantics: 'Exportar para Fotos',
+                            onTap: () => widget.actions.export(context, item),
+                          ),
+                        ]
+                      : [
+                          _ViewerAction(
+                            icon: Icons.auto_fix_high_rounded,
+                            label: 'Editar',
+                            semantics: 'Editar esta imagem',
+                            onTap: item == null
+                                ? null
+                                : () => _leaveWith(widget.actions.edit),
+                          ),
+                          _ViewerAction(
+                            icon: Icons.shuffle_rounded,
+                            label: 'Variação',
+                            semantics:
+                                'Variação: mesma descrição, outra semente',
+                            onTap: hasPrompt
+                                ? () => _leaveWith(widget.actions.variation)
+                                : null,
+                          ),
+                          _ViewerAction(
+                            icon: Icons.add_photo_alternate_outlined,
+                            label: 'Referência',
+                            semantics: 'Usar como referência em Criar',
+                            onTap: item == null
+                                ? null
+                                : () =>
+                                      _leaveWith(widget.actions.useAsReference),
+                          ),
+                          _ViewerAction(
+                            icon: Icons.more_horiz_rounded,
+                            label: 'Mais',
+                            semantics:
+                                'Mais: exportar, recriar, copiar descrição',
+                            onTap: item == null ? null : _more,
+                          ),
+                        ],
                 ),
               ),
             ),

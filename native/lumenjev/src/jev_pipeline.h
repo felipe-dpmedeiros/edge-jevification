@@ -5,6 +5,7 @@
 #include "jev_clip.h"
 #include "jev_common.h"
 #include "jev_decoder.h"
+#include "jev_dense.h"
 #include "jev_head.h"
 
 #include <atomic>
@@ -31,7 +32,7 @@ struct JevPaths {
 // Pedido de edição (image_to_image do paper). Tarefas: hed e depth (mapa de bordas suaves, branco no preto, ou de
 // profundidade, claro = perto, mais a legenda da imagem desejada), colorize (foto, lida em cinza), anime, ghibli, watercolor.
 struct JevEdit {
-    std::string task;
+    std::string task;                    // em "depth", uma foto colorida passa antes pela profundidade decidida pelo modelo
     std::string caption;                 // hed / depth
     int wording = 0;                     // hed / depth / colorize: qual das três frases treinadas
     const uint8_t * source = nullptr;    // 512x512x3 RGB, já quadrada
@@ -58,6 +59,16 @@ struct JevSampling {
     float noise       = 0.1f;    // ruído no estado dos passes de refinamento (o estado aleatório usa 0,1)
     float h           = 0.f;     // entrada do h_mlp nos passes de refinamento (o paper: 0)
     float flag        = 1.f;     // último escalar do CondEmbed nos passes de refinamento (o paper: 1)
+};
+
+// Efeito animado (GIF) feito com os mapas densos que o modelo decide para uma foto: "gif3d" (a câmera passeia, paralaxe pela
+// profundidade), "giffocus" (o foco viaja do perto ao longe) e "giflight" (uma luz dá a volta na cena, pelas normais).
+struct JevAnimRequest {
+    std::string effect;
+    const uint8_t * rgb = nullptr;   // a foto, w*h*3, qualquer tamanho
+    int w = 0, h = 0;
+    int frames = 60;
+    int delay_cs = 4;                // 60 quadros a 4 cs: um laço de 2,4 s
 };
 
 struct JevOptions {
@@ -101,6 +112,16 @@ public:
     bool can_edit() const;
     // carrega a torre de visão e o ramo de origem na primeira edição (fica carregado enquanto o contexto viver)
     bool ensure_edit(const std::string & mmproj, const std::string & source_gguf, std::string & err);
+    // Predição densa (profundidade, normais, segmentação): carrega jev-dense.gguf e a torre de visão na primeira vez.
+    bool can_dense() const;
+    bool ensure_dense(const std::string & mmproj, const std::string & dense_gguf, std::string & err);
+    // Mapas densos de uma foto de qualquer tamanho (vai a 768x576 como no paper). Uma passada do backbone por tarefa, sem
+    // estado aleatório; a visão, o prefixo da foto e os mapas já decididos ficam guardados para a mesma foto.
+    bool dense(const uint8_t * rgb, int w, int h, const std::vector<DenseTask> & tasks, const JevEvents & ev,
+               std::vector<DenseMap> & out, Timings * t, std::string & err);
+    // GIF animado (bytes do arquivo) a partir dos mapas densos da foto. Eventos: "text" (foto e visão), "backbone", "head"
+    // (a decisão densa), "decode" (renderização e codificação); on_frame traz quadros do GIF enquanto ele é feito.
+    bool animate(const JevAnimRequest & r, const JevEvents & ev, std::vector<uint8_t> & gif, Timings * t, std::string & err);
     struct Impl;
 private:
     // t_origin: relógio dos eventos (0 = agora); snap_io: estado do prefixo reaproveitado entre pedidos (vazio = calcula e guarda)

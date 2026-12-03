@@ -175,6 +175,11 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
     }
   }
 
+  /// Depois de um GIF: Editar com a mesma foto, para escolher outro efeito.
+  void _otherEffect() {
+    if (draft.hasPhoto) widget.onOpenEditor(draft.photos.first);
+  }
+
   Future<void> _share(GeneratedImage image) async {
     try {
       await AiHostEditing.shareImage(image.result.path, text: image.prompt);
@@ -195,6 +200,8 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
     final variant = catalog.selectedVariant;
     final photo = photoState(catalog, draft);
     final estimate = catalog.estimate(photo: draft.hasPhoto);
+    // Um efeito animado sai como GIF: o botão diz "Animar", e o tempo é a estimativa de referência.
+    final animating = jevEditing(catalog, draft) && draft.jevTask.animated;
     final run = controller.run;
     _lastRun = run;
     final shownRun = _runOf(controller, shown);
@@ -237,6 +244,13 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
       detail = formatBytes(variant.missingBytes);
       icon = Icons.download_rounded;
       action = generate;
+    } else if (animating) {
+      label = 'Animar';
+      // O tempo de um GIF ainda não foi medido no aparelho, e o das imagens não serve: cerca de
+      // um minuto, estimado.
+      detail = '~1 min';
+      icon = Icons.gif_box_outlined;
+      action = generate;
     } else {
       label = 'Gerar';
       detail = estimate?.short;
@@ -271,7 +285,10 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
                     onCancel: controller.cancel,
                     onSuggestion: (prompt) => draft.prompt.text = prompt,
                     onOpenModels: widget.onOpenModels,
-                    onOpenImage: (image) => widget.onOpenEditor(image.source),
+                    // Tocar num GIF volta à foto dele em Editar, como "Outro efeito".
+                    onOpenImage: (image) => image.result.isAnimated
+                        ? _otherEffect()
+                        : widget.onOpenEditor(image.source),
                     summary: summary,
                     onCloseSummary: () =>
                         setState(() => _dismissedRun = shownRun),
@@ -281,7 +298,12 @@ class _ImageCreatePaneState extends State<ImageCreatePane>
               if (shown != null && !running && !keyboardOpen) ...[
                 const SizedBox(height: LumenSpace.x1),
                 ResultActions(
-                  onEdit: () => widget.onOpenEditor(shown.source),
+                  animated: shown.result.isAnimated,
+                  onEdit: !shown.result.isAnimated
+                      ? () => widget.onOpenEditor(shown.source)
+                      : draft.hasPhoto
+                      ? _otherEffect
+                      : null,
                   onVariation: busy
                       ? null
                       : () {

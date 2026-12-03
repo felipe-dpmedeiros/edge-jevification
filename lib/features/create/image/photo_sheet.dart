@@ -169,7 +169,8 @@ class PhotoSheet extends StatelessWidget {
   }
 }
 
-/// As seis tarefas do Jeveration, em chips, e o que a escolhida faz.
+/// As tarefas do Jeveration em chips (as seis edições e, à parte, os três efeitos animados) e o
+/// que a escolhida faz.
 class _JevTasks extends StatelessWidget {
   const _JevTasks({required this.draft});
 
@@ -178,25 +179,32 @@ class _JevTasks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final task = draft.jevTask;
+    Widget chips(List<JevTask> options) => Wrap(
+      spacing: LumenSpace.x2,
+      runSpacing: LumenSpace.x2,
+      children: [
+        for (final option in options)
+          ChoiceChip(
+            label: Text(option.label),
+            selected: option == task,
+            onSelected: (_) => draft.setJevTask(option),
+          ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: LumenSpace.x2,
-          runSpacing: LumenSpace.x2,
-          children: [
-            for (final option in JevTask.values)
-              ChoiceChip(
-                label: Text(option.label),
-                selected: option == task,
-                onSelected: (_) => draft.setJevTask(option),
-              ),
-          ],
-        ),
+        chips(JevTask.edits),
+        const SizedBox(height: LumenSpace.x3),
+        const SectionLabel('Animar (GIF)'),
+        const SizedBox(height: LumenSpace.x2),
+        chips(JevTask.animations),
         const SizedBox(height: LumenSpace.x2),
         Text(
           task.needsCaption
               ? '${task.summary} Escreva a descrição em inglês.'
+              : task.animated
+              ? '${task.summary} Sai um GIF; a descrição não é usada.'
               : '${task.summary} A descrição não é usada.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
@@ -314,7 +322,8 @@ bool jevEditing(CatalogController catalog, CreateDraft draft) =>
     draft.hasPhoto &&
     draft.photoMode == PhotoMode.edit;
 
-/// Gerar sem texto: as tarefas do Jeveration que não pedem legenda (estilos e colorir).
+/// Gerar sem texto: as tarefas do Jeveration que não pedem legenda (estilos, colorir e os efeitos
+/// animados).
 bool promptOptional(CatalogController catalog, CreateDraft draft) =>
     jevEditing(catalog, draft) && !draft.jevTask.needsCaption;
 

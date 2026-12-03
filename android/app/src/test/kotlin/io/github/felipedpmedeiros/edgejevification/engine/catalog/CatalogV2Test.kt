@@ -70,22 +70,25 @@ class CatalogV2Test {
         assertEquals(0, ImageCards.refinePassesFor("unknown-pack", steps = 2))
     }
 
-    @Test fun editAddOnUnlocksPhotoEditsWithVisionAndSourceBranch() {
+    @Test fun editAddOnUnlocksPhotoEditsWithVisionSourceBranchAndDenseHeads() {
         val card = ImageCards.jeveration
         val edit = card.addOns.single()
         assertEquals(AddOns.VISION, edit.id)
         assertEquals(setOf(Capability.REFERENCE_EDIT), edit.unlocks)
-        assertEquals(listOf(ModelCatalog.jevVision, ModelCatalog.jevSourceBranch), edit.artifacts)
+        assertEquals(listOf(ModelCatalog.jevVision, ModelCatalog.jevSourceBranch, ModelCatalog.jevDense), edit.artifacts)
         val pack = ImageCards.resolve(ModelSelection(ImageCards.JEVERATION, card.defaultRecipe.id, addOns = setOf(AddOns.VISION)))!!.pack
         assertEquals(ModelCatalog.JEVERATION_EDIT_ID, pack.id)
         assertTrue(pack.supportsEditing)
-        assertEquals(ModelCatalog.jeveration.artifacts + ModelCatalog.jevVision + ModelCatalog.jevSourceBranch, pack.artifacts)
+        assertEquals(
+            ModelCatalog.jeveration.artifacts + ModelCatalog.jevVision + ModelCatalog.jevSourceBranch + ModelCatalog.jevDense,
+            pack.artifacts,
+        )
         assertTrue(Capability.REFERENCE_EDIT in ImageCards.capabilitiesOf(ImageCards.variantsOf(card.id).first { it.pack.id == pack.id }))
     }
 
     @Test fun everyFileIsPinnedAndFoundByItsKind() {
         val pack = ModelCatalog.jeverationEdit
-        assertEquals(5, pack.artifacts.size)
+        assertEquals(6, pack.artifacts.size)
         assertEquals(ArtifactKind.entries.toSet(), pack.artifacts.map { it.kind }.toSet())
         for (artifact in pack.artifacts) {
             assertEquals(64, artifact.sha256.length)
@@ -94,9 +97,13 @@ class CatalogV2Test {
         }
         assertEquals("https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf", ModelCatalog.jevBackbone.url)
         assertEquals("https://huggingface.co/felipedpm/Jeveration-GGUF/resolve/218ebd49ec606eea9f1940dfe1386c75f2967ef3/jev-heads.gguf", ModelCatalog.jevHeads.url)
-        // ~4.3 GB to generate, ~0.4 GB more to edit.
+        // The dense heads came in a later commit of the same repository; the earlier files keep their revision.
+        assertEquals("https://huggingface.co/felipedpm/Jeveration-GGUF/resolve/cf3dbf7ca3a6992a1546c8c7f721b4b733527020/jev-dense.gguf", ModelCatalog.jevDense.url)
+        assertEquals(42_213_632L, ModelCatalog.jevDense.bytes)
+        assertEquals("c4c0270a4d0695c58ba052f9a0509fa05b81abf31bdf5ad0a7f22cc53b6d453b", ModelCatalog.jevDense.sha256)
+        // ~4.3 GB to generate, ~0.43 GB more to edit and animate.
         assertEquals(4_284_694_048L, ModelCatalog.jeveration.totalBytes)
-        assertEquals(4_669_950_496L, pack.totalBytes)
+        assertEquals(4_712_164_128L, pack.totalBytes)
     }
 
     @Test fun payloadTellsDartWhatTheControlsNeed() {
@@ -122,7 +129,7 @@ class CatalogV2Test {
         // The files are the same for both modes: every one of them is still "base" or the photo add-on.
         @Suppress("UNCHECKED_CAST")
         val components = card["components"] as List<Map<String, Any?>>
-        assertEquals(5, components.size)
+        assertEquals(6, components.size)
         assertEquals(setOf(listOf("base"), listOf("addOn:vision")), components.map { it["roles"] }.toSet())
     }
 
@@ -134,6 +141,20 @@ class CatalogV2Test {
         val edit = variants.first { it["packId"] == ModelCatalog.JEVERATION_EDIT_ID }
         assertEquals(true, plain["installed"])
         assertEquals(false, edit["installed"])
-        assertEquals(ModelCatalog.jevVision.bytes + ModelCatalog.jevSourceBranch.bytes, (edit["missingBytes"] as Number).toLong())
+        assertEquals(
+            ModelCatalog.jevVision.bytes + ModelCatalog.jevSourceBranch.bytes + ModelCatalog.jevDense.bytes,
+            (edit["missingBytes"] as Number).toLong(),
+        )
+    }
+
+    @Test fun anEarlierEditAddOnOnlyMissesTheDenseHeads() {
+        // Installed before the animated effects: everything but jev-dense.gguf. Downloading the add-on again fetches
+        // only that file.
+        val ready = (ModelCatalog.jeveration.artifacts + ModelCatalog.jevVision + ModelCatalog.jevSourceBranch).map { it.cacheKey }.toSet()
+        @Suppress("UNCHECKED_CAST")
+        val variants = ((CatalogV2.payload(FakeState(ready))["cards"] as List<Map<String, Any?>>).single()["variants"]) as List<Map<String, Any?>>
+        val edit = variants.first { it["packId"] == ModelCatalog.JEVERATION_EDIT_ID }
+        assertEquals(false, edit["installed"])
+        assertEquals(ModelCatalog.jevDense.bytes, (edit["missingBytes"] as Number).toLong())
     }
 }

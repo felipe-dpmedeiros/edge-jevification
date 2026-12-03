@@ -155,8 +155,8 @@ internal object ImageCards {
     val jevEditAddOn = AddOn(
         id = AddOns.VISION,
         label = "Editar fotos",
-        summary = "Torre de visão do Qwen3.5-4B: anime, Ghibli, aquarela e colorir a partir de uma foto, e desenho ou mapa de profundidade virando imagem.",
-        artifacts = listOf(ModelCatalog.jevVision, ModelCatalog.jevSourceBranch),
+        summary = "Torre de visão do Qwen3.5-4B: anime, Ghibli, aquarela e colorir a partir de uma foto, desenho ou profundidade virando imagem, e GIFs animados da foto (Foto 3D, Foco e Luz).",
+        artifacts = listOf(ModelCatalog.jevVision, ModelCatalog.jevSourceBranch, ModelCatalog.jevDense),
         unlocks = setOf(Capability.REFERENCE_EDIT),
     )
 

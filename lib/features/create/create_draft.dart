@@ -24,7 +24,8 @@ enum PhotoMode {
       PhotoMode.values.where((mode) => mode.wire == value).firstOrNull;
 }
 
-/// O que o Jeveration faz com uma foto: as seis tarefas do checkpoint (ele não segue instrução livre).
+/// O que o Jeveration faz com uma foto: as seis tarefas do checkpoint (ele não segue instrução
+/// livre) e os três efeitos animados das cabeças densas, que saem como GIF.
 enum JevTask {
   anime(
     'anime',
@@ -55,8 +56,26 @@ enum JevTask {
   depth(
     'depth',
     'Profundidade → imagem',
-    'Um mapa de profundidade (claro = perto) vira a imagem que você descrever.',
+    'Uma foto comum ou um mapa de profundidade vira a imagem que você descrever.',
     needsCaption: true,
+  ),
+  gif3d(
+    'gif3d',
+    'Foto 3D',
+    'A câmera passeia pela foto: o que está perto se move mais que o fundo.',
+    animated: true,
+  ),
+  gifFocus(
+    'giffocus',
+    'Foco',
+    'O foco vai do perto ao longe e volta, como numa lente de verdade.',
+    animated: true,
+  ),
+  gifLight(
+    'giflight',
+    'Luz',
+    'Uma luz atravessa a cena e acompanha o relevo da foto.',
+    animated: true,
   );
 
   const JevTask(
@@ -64,6 +83,7 @@ enum JevTask {
     this.label,
     this.summary, {
     this.needsCaption = false,
+    this.animated = false,
   });
 
   /// O valor que o host entende em `jevTask`.
@@ -73,6 +93,21 @@ enum JevTask {
 
   /// Desenho e profundidade pedem a legenda da imagem desejada (em inglês); as outras dispensam texto.
   final bool needsCaption;
+
+  /// Sai um GIF em laço (512 × 512, 2,4 s) feito da profundidade ou do relevo que o modelo lê
+  /// na foto, e não uma imagem nova. Dispensa texto.
+  final bool animated;
+
+  /// As seis tarefas que refazem a foto numa imagem nova.
+  static List<JevTask> get edits =>
+      values.where((task) => !task.animated).toList(growable: false);
+
+  /// Os efeitos animados (Foto 3D, Foco, Luz).
+  static List<JevTask> get animations =>
+      values.where((task) => task.animated).toList(growable: false);
+
+  static JevTask? parse(Object? wire) =>
+      values.where((task) => task.wire == wire).firstOrNull;
 }
 
 /// Estilos visíveis: o sufixo em inglês que entra na descrição aparece como chip removível.
@@ -145,7 +180,8 @@ class CreateDraft extends ChangeNotifier {
   List<ImageSourceRef> get photos => _photos;
   PhotoMode get photoMode => _photoMode;
 
-  /// A tarefa de edição quando o modelo é o Jeveration (vale com foto em "Editar esta foto").
+  /// A tarefa de edição (ou o efeito animado) quando o modelo é o Jeveration (vale com foto em
+  /// "Editar esta foto").
   JevTask get jevTask => _jevTask;
   bool get hasPhoto => _photos.isNotEmpty;
   bool get hasText => _hasText;

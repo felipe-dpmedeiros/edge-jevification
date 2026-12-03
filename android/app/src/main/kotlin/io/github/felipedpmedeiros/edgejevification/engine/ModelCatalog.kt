@@ -6,9 +6,11 @@ package io.github.felipedpmedeiros.edgejevification.engine
  *  - [LORA]: the Jeveration adapter of the backbone (llama.cpp LoRA GGUF);
  *  - [CHECKPOINT]: the rest of Jeveration (decision tokens, image head, codebook, ViT decoder, CLIP text tower);
  *  - [TEXT_ENCODER_VISION]: the Qwen3.5-4B vision tower (mmproj), only for photo edits;
- *  - [DECODER_SOURCE]: the decoder's source-image branch, only for photo edits.
+ *  - [DECODER_SOURCE]: the decoder's source-image branch, only for photo edits;
+ *  - [DENSE_HEADS]: the dense heads (depth and surface normals), only for photo edits: the animated GIFs, and depth
+ *    from an ordinary photo.
  */
-internal enum class ArtifactKind { TEXT_ENCODER, TEXT_ENCODER_VISION, LORA, CHECKPOINT, DECODER_SOURCE }
+internal enum class ArtifactKind { TEXT_ENCODER, TEXT_ENCODER_VISION, LORA, CHECKPOINT, DECODER_SOURCE, DENSE_HEADS }
 
 /** A pinned download from the Hugging Face Hub: exact revision, byte size and SHA-256. */
 internal data class ModelArtifact(
@@ -77,11 +79,23 @@ internal object ModelCatalog {
     private const val WEIGHTS_REPO = "felipedpm/Jeveration-GGUF"
     private const val WEIGHTS_REVISION = "218ebd49ec606eea9f1940dfe1386c75f2967ef3"
 
-    private fun convertedWeights(kind: ArtifactKind, filename: String, bytes: Long, sha256: String) = ModelArtifact(
+    /**
+     * The commit that added the dense heads (`jev-dense.gguf`). The files published before it keep their own revision,
+     * so a phone that already has them does not download them again.
+     */
+    private const val DENSE_WEIGHTS_REVISION = "cf3dbf7ca3a6992a1546c8c7f721b4b733527020"
+
+    private fun convertedWeights(
+        kind: ArtifactKind,
+        filename: String,
+        bytes: Long,
+        sha256: String,
+        revision: String = WEIGHTS_REVISION,
+    ) = ModelArtifact(
         kind = kind,
         repoId = WEIGHTS_REPO,
         filename = filename,
-        revision = WEIGHTS_REVISION,
+        revision = revision,
         bytes = bytes,
         sha256 = sha256,
     )
@@ -120,6 +134,17 @@ internal object ModelCatalog {
         "cc44e772b169dc51ea3b93676009e7e40f258269ebb02749578b26dfc706db9c",
     )
 
+    /**
+     * The dense heads of `jeveration.pt` (`tools/jev_convert.py --dense-pt`): 432 spatial queries (a 24 × 18 grid over
+     * the photo) and the depth and surface-normal heads. They feed the animated effects (3D photo, focus, light) and let
+     * depth → image start from an ordinary photo.
+     */
+    val jevDense = convertedWeights(
+        ArtifactKind.DENSE_HEADS, "jev-dense.gguf", 42_213_632L,
+        "c4c0270a4d0695c58ba052f9a0509fa05b81abf31bdf5ad0a7f22cc53b6d453b",
+        revision = DENSE_WEIGHTS_REVISION,
+    )
+
     /** Qwen3.5-4B vision tower (mmproj, Q8_0), for photo edits: a 512 × 512 photo becomes 256 tokens. */
     val jevVision = ModelArtifact(
         kind = ArtifactKind.TEXT_ENCODER_VISION,
@@ -148,14 +173,15 @@ internal object ModelCatalog {
 
     /**
      * The same pack and the photo-edit files. Six fixed tasks from the paper (anime, Ghibli and watercolor styles;
-     * colorize; an edge drawing or a depth map with a caption), not free-form instructions.
+     * colorize; an edge drawing or a depth map with a caption), not free-form instructions, and three animated GIFs
+     * made from the depth and normals the dense heads decide for the photo.
      */
     val jeverationEdit = jeveration.copy(
         id = JEVERATION_EDIT_ID,
         name = "Jeveration · 512 px · edição",
         shortName = "Jeveration Edit",
-        description = "${jeveration.description} Com a torre de visão: anime, Ghibli e aquarela a partir de uma foto, colorir foto em preto e branco, e desenho ou mapa de profundidade virando imagem. ~30 s na primeira edição de uma foto; outras versões da mesma foto, ~12 s.",
-        artifacts = jeveration.artifacts + jevVision + jevSourceBranch,
+        description = "${jeveration.description} Com a torre de visão: anime, Ghibli e aquarela a partir de uma foto, colorir foto em preto e branco, desenho ou profundidade virando imagem (vale uma foto comum), e três GIFs animados da foto (Foto 3D, Foco e Luz). ~30 s na primeira edição de uma foto; outras versões da mesma foto, ~12 s; o primeiro GIF de uma foto, cerca de 1 min, e outro efeito na mesma foto, de 1 a 25 s.",
+        artifacts = jeveration.artifacts + jevVision + jevSourceBranch + jevDense,
         supportsEditing = true,
     )
 

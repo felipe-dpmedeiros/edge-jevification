@@ -34,9 +34,12 @@ internal class ImageEngine private constructor(context: Context) {
         private const val WORKER_PROCESS_SUFFIX = ":lumenjev"
         const val GALLERY_FOLDER = "EdgeJevification"
 
-        /** The edit tasks of the Jeveration checkpoint (jeveration/config.py), and the ones that need no caption. */
-        private val JEV_TASKS = setOf("anime", "ghibli", "watercolor", "colorize", "hed", "depth")
-        private val JEV_CAPTIONLESS_TASKS = setOf("anime", "ghibli", "watercolor", "colorize")
+        /**
+         * The photo tasks: the six edits of the Jeveration checkpoint (jeveration/config.py) and the three animated
+         * effects of its dense heads ([JevTasks]), and the ones that need no caption.
+         */
+        private val JEV_TASKS = JevTasks.ALL
+        private val JEV_CAPTIONLESS_TASKS = JevTasks.CAPTIONLESS
 
         @Volatile private var instance: ImageEngine? = null
 
@@ -67,11 +70,11 @@ internal class ImageEngine private constructor(context: Context) {
         val outputPrefix: String,
         /** 512 × 512 PNG of an edit. */
         val initImagePath: String? = null,
-        /** anime, ghibli, watercolor, colorize, hed, depth; null = text to image. */
+        /** anime, ghibli, watercolor, colorize, hed, depth or an animated effect (gif3d, giffocus, giflight); null = text to image. */
         val jevTask: String? = null,
         /** Refinement passes after the first (0 = the paper's single pass). */
         val refine: Int = 0,
-        /** JSON the worker writes next to the PNG before reporting. */
+        /** JSON the worker writes next to the image before reporting. */
         val sidecar: String? = null,
     )
 
@@ -296,24 +299,28 @@ internal class ImageEngine private constructor(context: Context) {
         val prompt = (arguments["prompt"] as? String).orEmpty().trim()
         val hasPhoto = (arguments["sources"] as? List<*>)?.isNotEmpty() == true || arguments["source"] != null
         // Photo edits: six fixed tasks; the styles and colorize need no text, the drawing and the depth map take the
-        // caption of the wanted image (in English, like the rest of the model).
+        // caption of the wanted image (in English, like the rest of the model). The animated effects take no text and
+        // write a looping GIF instead of a PNG.
         val jevTask = if (hasPhoto) jevTaskFrom(arguments, prompt) else null
         if (prompt.isEmpty() && jevTask !in JEV_CAPTIONLESS_TASKS) throw AiHostException("EMPTY_PROMPT", "Descreva a imagem antes de gerar.")
+        val animated = JevTasks.isAnimated(jevTask)
+        val format = JevTasks.extension(jevTask)
         val photo = preparePhotoInput(pack, arguments)
-        // What the gallery shows when an edit has no text: the task's name.
-        val shownPrompt = if (prompt.isEmpty() && jevTask != null) jevTaskLabel(jevTask) else prompt
+        // What the gallery shows when an edit has no text (an animation never has): the task's name.
+        val shownPrompt = if ((prompt.isEmpty() || animated) && jevTask != null) jevTaskLabel(jevTask) else prompt
         val requestedSeed = (arguments["seed"] as? Number)?.toLong() ?: -1L
         val seed = if (requestedSeed < 0) Random.nextLong(0, Int.MAX_VALUE.toLong()) else requestedSeed
         // The mode's passes: 1 is the paper's single pass, 2 is "Refinado" (one more pass over the codes the head was
-        // least sure of). The screen sends them as the recipe's `steps`.
-        val refine = io.github.felipedpmedeiros.edgejevification.engine.catalog.ImageCards.refinePassesFor(
+        // least sure of). The screen sends them as the recipe's `steps`. Refinement decides the image codes again, and
+        // an animation has none.
+        val refine = if (animated) 0 else io.github.felipedpmedeiros.edgejevification.engine.catalog.ImageCards.refinePassesFor(
             pack.id,
             steps = (arguments["steps"] as? Number)?.toInt(),
             refine = (arguments["refine"] as? Number)?.toInt(),
         )
         val job = Job(
             pack = pack,
-            prompt = prompt,
+            prompt = if (animated) "" else prompt,
             seed = seed,
             threads = (arguments["threads"] as? Number)?.toInt() ?: 0,
             outputPrefix = if (jevTask == null) "jeveration" else "jeveration-$jevTask",
@@ -331,6 +338,7 @@ internal class ImageEngine private constructor(context: Context) {
                 put("backend", "CPU")
                 put("steps", 1 + refine)
                 jevTask?.let { put("photoMode", "edit"); put("jevTask", it) }
+                if (animated) put("format", format)
             }.toString(),
         )
         val started = SystemClock.elapsedRealtime()
@@ -353,6 +361,7 @@ internal class ImageEngine private constructor(context: Context) {
                 "timings" to stageTimings(result),
                 "photoMode" to if (jevTask != null) "edit" else null,
                 "jevTask" to jevTask,
+                "format" to format,
             ),
         )
         prefs.edit()
@@ -383,10 +392,12 @@ internal class ImageEngine private constructor(context: Context) {
             "threads" to result.getInt("threads"),
             "cpuset" to result.getString("cpuset"),
             "engine" to "lumenjev",
+            "jevTask" to jevTask,
+            "format" to format,
         )
     }
 
-    /** The edit task the screen asked for; the drawing and the depth map need the caption. */
+    /** The photo task the screen asked for; the drawing and the depth map need the caption. */
     private fun jevTaskFrom(arguments: Map<*, *>, prompt: String): String {
         val task = (arguments["jevTask"] as? String)?.trim()?.lowercase().orEmpty().ifEmpty { "anime" }
         if (task !in JEV_TASKS) throw AiHostException("EDIT_UNSUPPORTED", "Tarefa de edição desconhecida: $task.")
@@ -397,15 +408,7 @@ internal class ImageEngine private constructor(context: Context) {
         return task
     }
 
-    private fun jevTaskLabel(task: String): String = when (task) {
-        "anime" -> "Anime (foto)"
-        "ghibli" -> "Estilo Ghibli (foto)"
-        "watercolor" -> "Aquarela (foto)"
-        "colorize" -> "Colorir foto"
-        "hed" -> "Desenho virando imagem"
-        "depth" -> "Profundidade virando imagem"
-        else -> task
-    }
+    private fun jevTaskLabel(task: String): String = JevTasks.label(task)
 
     /** The photo of an edit, cropped to the square the model reads (512 × 512, shorter side to 512, centre crop). */
     private fun preparePhotoInput(pack: ImagePack, arguments: Map<*, *>): File? {
@@ -415,7 +418,7 @@ internal class ImageEngine private constructor(context: Context) {
         if (!pack.supportsEditing) throw AiHostException("EDIT_UNSUPPORTED", "Baixe \"Editar fotos\" nos detalhes do modelo para usar uma foto.")
         val mode = (arguments["photoMode"] as? String) ?: "edit"
         if (mode != "edit") {
-            throw AiHostException("EDIT_UNSUPPORTED", "O Jeveration só edita a foto (anime, Ghibli, aquarela, colorir, desenho ou profundidade).")
+            throw AiHostException("EDIT_UNSUPPORTED", "O Jeveration só edita ou anima a foto (anime, Ghibli, aquarela, colorir, desenho, profundidade ou GIF).")
         }
         val bitmap = sourceLoader.decodeOriented(sourceLoader.parseSourceMap(sources.first()))
         try {
@@ -475,11 +478,12 @@ internal class ImageEngine private constructor(context: Context) {
             putString(LumenJevWorkerService.KEY_LORA_PATH, store.fileFor(pack.artifact(ArtifactKind.LORA)!!).absolutePath)
             putString(LumenJevWorkerService.KEY_HEADS_PATH, store.fileFor(pack.artifact(ArtifactKind.CHECKPOINT)!!).absolutePath)
             putBoolean(LumenJevWorkerService.KEY_SIMULATE, jevSimulated)
-            // Edits: the task, the vision tower and the decoder's source branch (edit pack only); the photo goes in
-            // KEY_INIT_IMAGE_PATH.
+            // Edits: the task, the vision tower, the decoder's source branch and the dense heads (edit pack only); the
+            // photo goes in KEY_INIT_IMAGE_PATH. The worker hands the dense heads only to the tasks that read them.
             job.jevTask?.let { putString(LumenJevWorkerService.KEY_TASK, it) }
             pack.artifact(ArtifactKind.TEXT_ENCODER_VISION)?.let { putString(LumenJevWorkerService.KEY_VISION_PATH, store.fileFor(it).absolutePath) }
             pack.artifact(ArtifactKind.DECODER_SOURCE)?.let { putString(LumenJevWorkerService.KEY_SOURCE_GGUF_PATH, store.fileFor(it).absolutePath) }
+            pack.artifact(ArtifactKind.DENSE_HEADS)?.let { putString(LumenJevWorkerService.KEY_DENSE_GGUF_PATH, store.fileFor(it).absolutePath) }
             putInt(LumenJevWorkerService.KEY_REFINE, job.refine)
             putString(WorkerProtocol.KEY_PROMPT, job.prompt)
             putLong(WorkerProtocol.KEY_SEED, job.seed)
@@ -513,6 +517,9 @@ internal class ImageEngine private constructor(context: Context) {
                 "height" to 512,
                 "seed" to job.seed,
                 "simulated" to jevSimulated,
+                // The photo task (null = text to image): the run screen knows from the start that an animated effect
+                // ends in a GIF.
+                "task" to job.jevTask,
                 // How many times the backbone and the head will run: the run screen reserves a mark for each choice.
                 "passes" to 1 + job.refine,
             ),
@@ -573,7 +580,8 @@ internal class ImageEngine private constructor(context: Context) {
     // ------------------------------------------------------------------------------------------
 
     fun gallery(): List<Map<String, Any?>> {
-        val files = store.outputDir.listFiles { file -> file.isFile && file.name.endsWith(".png") } ?: return emptyList()
+        // PNG images and edits, GIF animations.
+        val files = store.outputDir.listFiles { file -> file.isFile && JevTasks.isGalleryFile(file.name) } ?: return emptyList()
         return files.sortedByDescending { it.lastModified() }.map { file ->
             val sidecar = readSidecar(file)
             linkedMapOf(
@@ -591,6 +599,8 @@ internal class ImageEngine private constructor(context: Context) {
                 "steps" to sidecar?.optInt("steps", 0)?.takeIf { it > 0 },
                 "photoMode" to sidecar?.optString("photoMode")?.takeIf { it.isNotBlank() && it != "null" },
                 "jevTask" to sidecar?.optString("jevTask")?.takeIf { it.isNotBlank() && it != "null" },
+                // What the file is, from its name: the sidecar may be missing.
+                "format" to if (JevTasks.isGif(file.name)) "gif" else "png",
                 "timings" to sidecar?.optJSONObject("timings")?.let { timings ->
                     timings.keys().asSequence().associateWith { key ->
                         when (val value = timings.opt(key)) {
@@ -614,7 +624,7 @@ internal class ImageEngine private constructor(context: Context) {
         return mapOf("deleted" to deleted)
     }
 
-    /** Copies a PNG into MediaStore (Pictures/EdgeJevification) and returns its content URI. */
+    /** Copies a PNG or a GIF into MediaStore (Pictures/EdgeJevification) and returns its content URI. */
     fun exportToGallery(path: String?): Map<String, Any?> {
         val file = File(path ?: throw AiHostException("INVALID_PATH", "Caminho inválido."))
         if (!file.isFile) throw AiHostException("INVALID_PATH", "Arquivo não encontrado.")
@@ -627,7 +637,7 @@ internal class ImageEngine private constructor(context: Context) {
         if (!file.isFile) throw AiHostException("INVALID_PATH", "Arquivo não encontrado.")
         val uri = insertIntoMediaStore(file)
         return Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
+            type = JevTasks.mimeType(file.name)
             putExtra(Intent.EXTRA_STREAM, uri)
             text?.takeIf { it.isNotBlank() }?.let { putExtra(Intent.EXTRA_TEXT, it) }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -637,8 +647,8 @@ internal class ImageEngine private constructor(context: Context) {
     private fun insertIntoMediaStore(file: File): Uri {
         val resolver = appContext.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "$GALLERY_FOLDER-${file.nameWithoutExtension}.png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, JevTasks.exportName(GALLERY_FOLDER, file.name))
+            put(MediaStore.Images.Media.MIME_TYPE, JevTasks.mimeType(file.name))
             put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$GALLERY_FOLDER")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
@@ -732,7 +742,8 @@ internal class ImageEngine private constructor(context: Context) {
         return (info.totalMem / mib) to (info.availMem / mib)
     }
 
-    private fun friendlyWorkerMessage(code: String, message: String): String = when (code) {
+    // A missing photo-edit file reads the same whatever the code: download the add-on again.
+    private fun friendlyWorkerMessage(code: String, message: String): String = JevTasks.missingFileMessage(message) ?: when (code) {
         WorkerProtocol.CODE_LOAD_FAILED -> "Não foi possível carregar o modelo: $message"
         WorkerProtocol.CODE_GENERATION_FAILED -> "O motor falhou durante a geração: $message"
         WorkerProtocol.CODE_CANCELLED -> "Geração cancelada."

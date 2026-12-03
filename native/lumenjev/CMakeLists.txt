@@ -66,6 +66,9 @@ add_library(lumenjev_core STATIC
   src/jev_decoder.cpp
   src/jev_kernels.cpp
   src/jev_vision.cpp
+  src/jev_dense.cpp
+  src/jev_anim.cpp
+  src/jev_gif.cpp
   src/jev_pipeline.cpp)
 # The engine's own kernels use fp16 NEON arithmetic: they need the same ARM arch flags as ggml-cpu (without them, or
 # on another CPU, the file compiles to stubs and the engine stays on ggml's graph).

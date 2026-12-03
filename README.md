@@ -20,13 +20,21 @@ image at once, so there are no diffusion steps, just **one forward pass**. On a 
   sure of, which fixes hands, legs and duplicated animals, and takes about 17 s.
 - **Editar** (photo edits). The six image-to-image tasks of the Jeveration checkpoint: anime, Ghibli,
   watercolor and colorize work on any photo, without a prompt; *drawing to image* (white lines on black) and
-  *depth to image* (light is near) take a short English caption. The first edit of a photo takes about 30 s;
-  another version of the same photo and task, about 12 s.
+  *depth to image* (an ordinary photo, whose depth the model reads first, or a depth map where light is near)
+  take a short English caption. The first edit of a photo takes about 30 s; another version of the same photo
+  and task, about 12 s.
+- **Animated GIFs** (also in Editar). Three effects made from the depth and surface normals that the
+  checkpoint's dense heads read in a photo: *Foto 3D* (the camera drifts and what is near moves more than the
+  background), *Foco* (the focus travels from near to far and back) and *Luz* (a light circles the scene and
+  follows its relief). Each one is a looping 512 × 512 GIF of 2.4 s. The first effect on a photo takes about
+  56 s, because the model reads the photo and decides its depth; after *Foto 3D*, *Foco* reuses that depth
+  and takes about 1 s, and *Luz*, which needs the surface normals, about 23 s.
 - **The model at work.** While it runs, the screen shows the pass itself: the 32 backbone layers thinking,
   the 128 decision tokens and how sure the head is of each one, and the 24 decoder layers painting the
-  picture.
-- **Galeria.** Every image keeps its prompt, seed and timings; export to *Pictures/EdgeJevification* or
-  share.
+  picture. For a GIF, the 432 dense queries (one per patch of the photo), the depth the head reads, and the
+  frames of the loop.
+- **Galeria.** Every image keeps its prompt, seed and timings, and GIFs play in place; export to
+  *Pictures/EdgeJevification* or share.
 - **Modelos.** The app downloads the models itself, checks their SHA-256 and can delete them again. With a
   single model there is no Modelos tab: its page (download, cancel, remove) opens from *Criar › model ›
   Detalhes do modelo*, and the tab appears by itself when the catalog gets a second model.
@@ -34,8 +42,8 @@ image at once, so there are no diffusion steps, just **one forward pass**. On a 
 ## Requirements
 
 - An arm64 phone with Android 11 or newer and 8 GB of RAM or more: the engine peaks at about 3.8 GB
-  (4.2 GB while editing).
-- 4.3 GB of free storage for text to image, 385 MB more for photo edits.
+  (4.2 GB while editing, 4.4 GB while animating).
+- 4.3 GB of free storage for text to image, 427 MB more for photo edits and GIFs.
 - Nothing else. The engine runs on the CPU (the fast cores, ARMv8.2 with dotprod and fp16); no GPU or NPU is
   needed.
 
@@ -58,6 +66,8 @@ prompt ─► Qwen3.5-4B (Q4_K_M) + Jeveration LoRA ─► 8-block head ─► 1
 The backbone reads the prompt and 128 decision tokens that see each other (not causally), the head turns
 their states into 128 image codes in a single decision, and the TA-TiTok decoder paints the picture. For an
 edit, the photo also goes through the Qwen3.5 vision tower (256 tokens) and a source branch of the decoder.
+For a GIF, the backbone decides 432 dense queries instead, one per patch of the photo, small heads read depth
+and surface normals from them, and the engine renders the frames and encodes the GIF on the CPU.
 The engine is C++ on top of [llama.cpp](https://github.com/ggml-org/llama.cpp) and ggml, and runs in its own
 process so that a crash or an out-of-memory kill never takes the interface down.
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the details.
@@ -117,8 +127,9 @@ Jeveration is the work of its authors; this project only ports it to phones. If 
 O Edge Jevification gera imagens e edita fotos no próprio celular Android com o Jeveration: uma passada só,
 sem passos de difusão, cerca de 11 s por imagem na CPU de um celular com quatro núcleos Cortex-A78. A aba
 **Criar** transforma uma descrição em inglês numa imagem de 512 × 512; a aba **Editar** aplica a uma foto uma das
-seis tarefas do modelo (anime, Ghibli, aquarela, colorir, desenho para imagem e profundidade para imagem). Durante
-a geração a tela mostra o modelo trabalhando, camada por camada. Tudo fica no aparelho; a internet só baixa os
-modelos (4,3 GB, mais 385 MB para editar). Para instalar, baixe o APK da página de
+seis tarefas do modelo (anime, Ghibli, aquarela, colorir, desenho para imagem e profundidade para imagem) ou faz
+dela um GIF animado a partir da profundidade que o modelo lê na foto: Foto 3D, Foco ou Luz. Durante a geração a
+tela mostra o modelo trabalhando, camada por camada. Tudo fica no aparelho; a internet só baixa os modelos
+(4,3 GB, mais 427 MB para editar e animar). Para instalar, baixe o APK da página de
 [Releases](https://github.com/felipe-dpmedeiros/edge-jevification/releases/latest); para compilar, veja
 [docs/BUILDING.md](docs/BUILDING.md).

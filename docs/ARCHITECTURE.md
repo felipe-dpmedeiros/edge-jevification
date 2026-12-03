@@ -27,20 +27,23 @@
 There is one card, `jeveration`, with two recipes on the same files: `instant` (the paper's single pass) and `refined`
 (two passes: the second one re-decides the half of the codes the head was least sure of). Both are 512 × 512 with
 English prompts, and a recipe's `steps` are its passes. The card has two packs: `jeveration-512` (backbone, heads and
-LoRA: text to image) and `jeveration-512-edit`, which adds the photo-edit add-on (the vision tower and the decoder's
-source branch). Files, sizes and hashes live in `engine/ModelCatalog.kt`; the card
-the interface shows is built in `engine/catalog/ImageCards.kt` and read by Dart through `imageCatalogV2`.
+LoRA: text to image) and `jeveration-512-edit`, which adds the photo-edit add-on (the vision tower, the decoder's
+source branch and the dense heads for the GIFs, 427 MB in all). Files, sizes and hashes live in
+`engine/ModelCatalog.kt`; the card the interface shows is built in `engine/catalog/ImageCards.kt` and read by Dart
+through `imageCatalogV2`.
 
 ## The engine (`native/lumenjev`)
 
 | File | Role |
 | --- | --- |
-| `src/jev_pipeline.cpp` | the whole run: `generate()` for text to image, `generate_edit()` for a photo; timings and events |
+| `src/jev_pipeline.cpp` | the whole run: `generate()` for text to image, `generate_edit()` for a photo, `animate()` for a GIF; timings and events |
 | `src/jev_head.cpp` | the 8-block head: backbone states of the 128 decision tokens → logits over the 8192 TA-TiTok codes → 128 codes |
 | `src/jev_decoder.cpp` | the TA-TiTok decoder (ViT-L, 24 layers) that turns the codes into 512 × 512 pixels, with the source branch for edits |
 | `src/jev_kernels.cpp` | AArch64 kernels for the decoder (attention in fp16, GELU fused with the bias, norm and residual in one pass); `JEV_KERNELS=0` falls back to the ggml graph |
 | `src/jev_clip.cpp` | the CLIP ViT-L/14 text tower that conditions the decoder (BPE in `third_party/vocab`) |
 | `src/jev_vision.cpp` | the Qwen3.5 vision tower through libmtmd: a 512 × 512 photo becomes 256 tokens |
+| `src/jev_dense.cpp` | dense prediction: 432 spatial queries (a 24 × 18 grid over the photo at 768 × 576) and the heads that read depth, surface normals and segmentation from their final states |
+| `src/jev_anim.cpp`, `src/jev_gif.cpp` | the three GIF effects, rendered on the CPU from those maps, and a GIF encoder without dependencies (255-color palette, ordered dithering, LZW, endless loop) |
 | `lumenjev_jni.cpp` | the JNI surface used by the worker |
 | `tools/jev_cli.cpp`, `jev_probe.cpp`, `jev_test.cpp` | command line, backbone timing, parity tests |
 
@@ -64,6 +67,15 @@ decoder adds the source branch: a convolution stem over the photo (3 → 64 → 
 embedding (drawing 1, depth 2, colorize 3, styles 4) and a gate every 4 layers. The photo's vision tokens and the
 prefix state are cached by a hash of the photo, so another version of the same photo and task skips both.
 
+**GIFs.** The photo, of any size, goes to 768 × 576 and through the vision tower, and the backbone decides 432 spatial
+queries in one pass, with no random state. Small heads read depth (Foto 3D, Foco) or surface normals (Luz) from their
+final states; the map is assembled at 192 × 144 and a guided filter brings its edges back to the photo's. The engine
+then renders 60 frames on the CPU (parallax by relief mapping, a focal plane that travels from near to far, or a light
+that circles the scene) and encodes a GIF that loops every 2.4 s. The vision tokens, the photo's prefix and the maps
+already decided are kept for the same photo, so another effect on it goes almost straight to the rendering. The tasks
+are `gif3d`, `giffocus` and `giflight`; the worker writes `.gif` files, and the gallery, sharing and export treat them
+as `image/gif`. *Depth to image* uses the same depth when the photo is an ordinary picture rather than a depth map.
+
 **Callbacks.** The engine reports to a `JevListener` (`onStage`, `onLayer`, `onCodes`, `onFrame`, `onConvert`) that it
 looks up by name with `GetMethodID`. R8 would rename those methods in a release build, so `proguard-rules.pro` keeps
 them and `tools/check_jni_callbacks.py` checks the built APK.
@@ -80,6 +92,7 @@ Measured inside the app, in front, on a phone with 4 × Cortex-A78 (2.6 GHz) + 4
 | first edit of a photo | 30 s: vision 6.6, backbone 18.2, head 0.5, decoder 5.0; peak memory 4.2 GB |
 | another version of the same photo and task | 12 s |
 | the same two in `refined` | 37 s and 18 s |
+| a GIF | first effect on a photo, 56 s: photo 12.9, backbone 39.7, frames 2.3; then *Foco* after *Foto 3D*, 1 s (the same depth), and *Luz*, 23 s (it needs the normals); peak memory 4.4 GB |
 
 What it took to get there:
 
@@ -108,4 +121,8 @@ Events arrive in Dart as a `RunSession` (`lib/core/engine/`): the stages (text, 
 the 32 backbone layers changed the decision tokens and how sure the head is, the 128 chosen codes as a grid colored by
 a fixed PCA of the codebook, and decoder previews layer by layer (normalized luminance with a hint of color; the real
 colors only arrive with the final image). In the `refined` recipe the second pass shows as a review of the first one:
-the positions being decided again, and the head's confidence before and after.
+the positions being decided again, and the head's confidence before and after. For a GIF the grid is the 432 dense
+queries (24 × 18), the head's reading is the depth (or the normals) of each cell on the engine's color ramp, and the
+frames are the GIF's own, one every tenth of the loop; the finished GIF plays in place of the image. Another effect that
+needs a map the engine already decided for the same photo sends no layers and no head: the run goes from the photo
+straight to the frames, and the summary says the depth (or the relief) was already read.
