@@ -11,6 +11,7 @@ import '../../../design/motion/spring_value.dart';
 import '../../../theme/app_theme.dart';
 import 'hold_to_cancel.dart';
 import 'jev_stage.dart';
+import 'jev_words.dart';
 import 'run_format.dart';
 
 /// A tela de run: o que a geração está fazendo, do começo ao fim.
@@ -287,6 +288,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final title = switch (session.status) {
+      RunStatus.running when session.animates => 'Animando a foto',
       RunStatus.running => switch (session.kind) {
         'reference' => 'Gerando com a foto',
         _ => 'Gerando',
@@ -471,18 +473,23 @@ Widget _jevLine(
 ) {
   final done = session.status == RunStatus.done;
   final used = session.memoryUsedMb;
+  final words = JevWords(session);
   final parts = [
     if (done)
-      '${session.jevBackboneLayers} camadas · ${session.jevFrames.length} quadros'
-    else if (session.jevFrames.isNotEmpty)
-      'pintura ${session.jevFrames.length}/${session.jevFrameSlots}'
+      words.animated
+          ? '${words.layersDone(session.jevBackboneLayers)} · GIF de ${session.jevDecoderLayers} quadros'
+          : '${session.jevBackboneLayers} camadas · ${session.jevFrames.length} quadros'
+    // Outro efeito na mesma foto começa direto nos quadros.
+    else if (session.jevFrames.isNotEmpty || words.reused)
+      '${words.framesLabel} ${session.jevFrames.length}/${session.jevFrameSlots}'
     else if (session.jevRevising)
       '${session.jevPass}ª passada'
     else if (session.jevCodes != null)
-      '128 códigos'
+      words.codesLine(session.jevCodes!)
     else
       'camada ${session.jevLayers.length}/${session.jevBackboneLayers}',
-    if (session.jevCodes != null)
+    // A leitura densa é contínua: num efeito animado não há confiança para mostrar.
+    if (session.jevCodes != null && !words.animated)
       'confiança ${(session.jevCodes!.meanValue * 100).round()}%',
     if (telemetry != null && telemetry.cpuCoresTotal > 0)
       done

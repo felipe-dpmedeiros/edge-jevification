@@ -3,7 +3,8 @@ import 'formatting.dart';
 
 /// Tempo de cada etapa de uma geração, em texto. As etapas são as do Jeveration, medidas pelo worker
 /// a partir dos eventos do motor: o texto, pensar e decidir (o backbone e a cabeça) e pintar (o
-/// decodificador).
+/// decodificador). Num efeito animado a primeira é ler a foto e a última, animar (fazer e gravar
+/// os quadros do GIF).
 
 String _seconds(int ms) => ms >= 90000
     ? formatDuration(ms)
@@ -12,6 +13,10 @@ String _seconds(int ms) => ms >= 90000
 String _gb(int megabytes) => megabytes >= 1024
     ? '${(megabytes / 1024).toStringAsFixed(1).replaceAll('.', ',')} GB'
     : '$megabytes MB';
+
+/// Os nomes da primeira e da última etapa: ler o texto e pintar, ou ler a foto e animar.
+(String, String) _ends(NativeImageResult result) =>
+    result.isAnimated ? ('foto', 'animar') : ('texto', 'pintar');
 
 bool _hasStages(NativeImageResult result) =>
     result.conditioningMs != null ||
@@ -26,12 +31,13 @@ String? timingSummaryLine(NativeImageResult result) {
   final conditioning = result.conditioningMs;
   final sampling = result.samplingMs;
   final decode = result.decodeMs;
+  final (first, last) = _ends(result);
   return [
     // Contexto reaproveitado carrega em milissegundos: não merece espaço na linha.
     if (load >= 1000) 'carregar ${_seconds(load)}',
-    if (conditioning != null) 'texto ${_seconds(conditioning)}',
+    if (conditioning != null) '$first ${_seconds(conditioning)}',
     if (sampling != null) 'pensar e decidir ${_seconds(sampling)}',
-    if (decode != null) 'pintar ${_seconds(decode)}',
+    if (decode != null) '$last ${_seconds(decode)}',
   ].join(' · ');
 }
 
@@ -44,6 +50,7 @@ String describeGenerationTimings(NativeImageResult result, {String? prompt}) {
     ].join(' '),
     [
       '${result.width}×${result.height}',
+      if (result.isAnimated) 'GIF',
       if (result.steps != null)
         result.steps == 1 ? '1 passada' : '${result.steps} passadas',
       if (result.seed != null) 'semente ${result.seed}',
@@ -53,16 +60,19 @@ String describeGenerationTimings(NativeImageResult result, {String? prompt}) {
   ];
   final load = result.loadMs;
   if (load != null) {
-    final reused = result.contextReused == true ? ' (contexto reaproveitado)' : '';
+    final reused = result.contextReused == true
+        ? ' (contexto reaproveitado)'
+        : '';
     lines.add('  carregar ${_seconds(load)}$reused');
   }
   if (_hasStages(result)) {
     final conditioning = result.conditioningMs;
     final sampling = result.samplingMs;
     final decode = result.decodeMs;
-    if (conditioning != null) lines.add('  texto ${_seconds(conditioning)}');
+    final (first, last) = _ends(result);
+    if (conditioning != null) lines.add('  $first ${_seconds(conditioning)}');
     if (sampling != null) lines.add('  pensar e decidir ${_seconds(sampling)}');
-    if (decode != null) lines.add('  pintar ${_seconds(decode)}');
+    if (decode != null) lines.add('  $last ${_seconds(decode)}');
     final save = result.saveMs;
     if (save != null && save > 0) lines.add('  salvar ${_seconds(save)}');
   } else if (result.generateMs != null) {

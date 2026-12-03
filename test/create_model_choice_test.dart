@@ -130,14 +130,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Jeveration não vai usar a foto assim'), findsOneWidget);
       expect(
-        find.text('Falta "Editar fotos" neste aparelho (385 MB).'),
+        find.text('Falta "Editar fotos" neste aparelho (427 MB).'),
         findsOneWidget,
       );
-      expect(find.text('Baixar 385 MB e gerar'), findsOneWidget);
+      expect(find.text('Baixar 427 MB e gerar'), findsOneWidget);
       expect(find.text('Gerar sem a foto'), findsOneWidget);
       expect(find.textContaining('Trocar para'), findsNothing);
 
-      await tester.tap(find.text('Baixar 385 MB e gerar'));
+      await tester.tap(find.text('Baixar 427 MB e gerar'));
       await tester.pumpAndSettle();
       expect(installRequest()['modelId'], jevEditPack);
       // Mesmo cartão e mesma receita: só o complemento entrou.

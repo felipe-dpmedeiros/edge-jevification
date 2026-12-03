@@ -174,6 +174,7 @@ class RunSession {
     required this.height,
     this.kind = 'generate',
     this.family = '',
+    String? task,
     int passes = 1,
     DateTime? startedAt,
     DateTime Function()? clock,
@@ -181,6 +182,7 @@ class RunSession {
        startedAt = startedAt ?? (clock ?? DateTime.now)(),
        _clock = clock ?? DateTime.now {
     stage(RunStageId.load).startMs = 0;
+    _setTask(task);
   }
 
   final String prompt;
@@ -194,6 +196,22 @@ class RunSession {
   /// Jeveration, sem passos de difusão: a tela de run mostra o modelo por dentro (ver
   /// [jevLayers]).
   bool get isJev => family == 'jeveration';
+
+  /// A tarefa do Jeveration com a foto (`anime`… `depth`, `gif3d`, `giffocus`, `giflight`); nula
+  /// sem foto. Vem do pedido e o evento de início confirma.
+  String? get task => _task;
+  String? _task;
+
+  /// Um efeito animado: no lugar dos 128 códigos, as 432 consultas densas leem a profundidade (ou o
+  /// relevo) da foto, e no lugar da pintura o motor faz os quadros de um GIF.
+  bool get animates => jevAnimatedTasks.contains(_task);
+
+  void _setTask(String? value) {
+    if (value == null || value == _task) return;
+    _task = value;
+    // O GIF do motor tem 60 quadros; o primeiro quadro que chega confirma.
+    if (animates && jevFrames.isEmpty) jevDecoderLayers = 60;
+  }
 
   /// Build de depuração sem o motor nativo: o worker simula a passada.
   bool simulated = false;
@@ -237,7 +255,7 @@ class RunSession {
   // --- Jeveration ----------------------------------------------------------------------------
 
   /// Quantas camadas o backbone tem (32) e quantas o decodificador (24); o primeiro evento de
-  /// cada uma confirma.
+  /// cada uma confirma. Num efeito animado, [jevDecoderLayers] é o número de quadros do GIF.
   int jevBackboneLayers = 32;
   int jevDecoderLayers = 24;
 
@@ -245,8 +263,18 @@ class RunSession {
   int jevFrameStride = 2;
 
   /// Os quadros que a pintura vai ter: a trilha reserva um lugar para cada um desde o começo.
-  int get jevFrameSlots =>
-      (jevDecoderLayers / jevFrameStride).ceil().clamp(1, 64);
+  int get jevFrameSlots => animates
+      ? shownAnimationFrames(jevDecoderLayers)
+      : (jevDecoderLayers / jevFrameStride).ceil().clamp(1, 64);
+
+  /// Quantos quadros de um GIF de [count] chegam à tela: o motor manda um a cada décimo do laço e
+  /// o último (60 quadros: o 1, o 7, o 13… o 55 e o 60).
+  static int shownAnimationFrames(int count) {
+    if (count <= 1) return 1;
+    final every = count ~/ 10 < 1 ? 1 : count ~/ 10;
+    final regular = (count - 1) ~/ every + 1;
+    return (regular + ((count - 1) % every == 0 ? 0 : 1)).clamp(1, 64);
+  }
 
   /// O mosaico de cada camada do backbone, na ordem em que chegaram.
   final List<JevLayerSnapshot> jevLayers = [];
@@ -501,6 +529,7 @@ class RunSession {
     switch (event) {
       case RunStarted():
         kind = event.kind;
+        _setTask(event.task);
         final wasJev = isJev;
         if (event.family.isNotEmpty) family = event.family;
         simulated = event.simulated;

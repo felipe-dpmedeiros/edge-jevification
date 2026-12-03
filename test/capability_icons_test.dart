@@ -26,17 +26,17 @@ void main() {
   }
 
   testWidgets(
-    'nada baixado: o complemento custa 385 MB, não o pacote inteiro',
+    'nada baixado: o complemento custa 427 MB, não o pacote inteiro',
     (tester) async {
       await pumpIcons(tester, const {});
-      expect(find.text('+385 MB'), findsOneWidget);
-      expect(find.textContaining('4,67 GB'), findsNothing);
+      expect(find.text('+427 MB'), findsOneWidget);
+      expect(find.textContaining('4,71 GB'), findsNothing);
     },
   );
 
-  testWidgets('com a base no aparelho: os mesmos 385 MB', (tester) async {
+  testWidgets('com a base no aparelho: os mesmos 427 MB', (tester) async {
     await pumpIcons(tester, const {jevPack});
-    expect(find.text('+385 MB'), findsOneWidget);
+    expect(find.text('+427 MB'), findsOneWidget);
   });
 
   testWidgets('com a edição baixada: só o ícone, sem tamanho', (tester) async {

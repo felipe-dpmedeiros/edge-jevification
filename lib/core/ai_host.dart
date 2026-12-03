@@ -2,6 +2,13 @@ import 'package:flutter/services.dart';
 
 import 'prompt_safety.dart';
 
+/// Os efeitos animados do Jeveration (`jevTask`): o motor grava um GIF em laço da foto, e não um
+/// PNG.
+const jevAnimatedTasks = {'gif3d', 'giffocus', 'giflight'};
+
+/// Um arquivo da galeria que é animação: o GIF de um efeito animado.
+bool isAnimatedImagePath(String path) => path.toLowerCase().endsWith('.gif');
+
 class ImageSourceRef {
   const ImageSourceRef.asset(this.value) : kind = 'asset';
   const ImageSourceRef.file(this.value) : kind = 'file';
@@ -83,6 +90,8 @@ class NativeImageResult {
     this.saveMs,
     this.threads,
     this.cpuPlan,
+    this.jevTask,
+    this.format,
   });
 
   final String path;
@@ -114,6 +123,14 @@ class NativeImageResult {
   final int? threads;
   final String? cpuPlan;
 
+  /// A tarefa do Jeveration com a foto, e o formato do arquivo (`png`, ou `gif` num efeito
+  /// animado).
+  final String? jevTask;
+  final String? format;
+
+  /// Um GIF em laço: anima sozinho na tela, e não entra nas estimativas de tempo das imagens.
+  bool get isAnimated => format == 'gif' || isAnimatedImagePath(path);
+
   /// O host manda -1 quando o motor não registrou a etapa.
   static int? _stageMs(Object? value) =>
       value is num && value >= 0 ? value.toInt() : null;
@@ -140,6 +157,8 @@ class NativeImageResult {
         saveMs: (map['saveMs'] as num?)?.toInt(),
         threads: (map['threads'] as num?)?.toInt(),
         cpuPlan: map['cpuPlan'] as String?,
+        jevTask: map['jevTask'] as String?,
+        format: map['format'] as String?,
       );
 }
 
@@ -551,6 +570,8 @@ class GalleryItem {
     this.timings = const {},
     this.title,
     this.operations = const [],
+    this.jevTask,
+    this.format,
   });
 
   final String path;
@@ -575,6 +596,16 @@ class GalleryItem {
   /// Salvo pelo editor: o nome da sessão e as operações aplicadas, na ordem.
   final String? title;
   final List<String> operations;
+
+  /// A tarefa do Jeveration que fez a imagem (`anime`… `depth`, `gif3d`, `giffocus`, `giflight`).
+  final String? jevTask;
+
+  /// `png` ou `gif`, pelo nome do arquivo.
+  final String? format;
+
+  /// Um GIF dos efeitos animados: anima na grade e no visualizador, e "Recriar" escolhe o mesmo
+  /// efeito.
+  bool get isAnimated => format == 'gif' || isAnimatedImagePath(path);
 
   ImageSourceRef get source => ImageSourceRef.file(path);
 
@@ -602,6 +633,8 @@ class GalleryItem {
       samplingMs: stage('samplingMs'),
       decodeMs: stage('decodeMs'),
       saveMs: stage('saveMs'),
+      jevTask: jevTask,
+      format: format,
     );
   }
 
@@ -628,6 +661,8 @@ class GalleryItem {
     operations: (map['operations'] as List<Object?>? ?? const [])
         .whereType<String>()
         .toList(growable: false),
+    jevTask: map['jevTask'] as String?,
+    format: map['format'] as String?,
   );
 }
 
@@ -655,7 +690,7 @@ extension AiHostEditing on AiHost {
     return result?['deleted'] as bool? ?? false;
   }
 
-  /// Copies a PNG into the system gallery (Pictures/EdgeJevification). Returns the content URI.
+  /// Copies a PNG or a GIF into the system gallery (Pictures/EdgeJevification). Returns the content URI.
   static Future<String?> exportToGallery(String path) async {
     final result = await AiHost._channel.invokeMapMethod<Object?, Object?>(
       'exportToGallery',

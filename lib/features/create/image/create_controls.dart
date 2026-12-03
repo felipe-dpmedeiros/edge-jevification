@@ -291,7 +291,8 @@ class CreateActionBar extends StatelessWidget {
   }
 }
 
-/// As ações do resultado, na linha logo abaixo do palco.
+/// As ações do resultado, na linha logo abaixo do palco. Um GIF não vira foto de edição nem tem
+/// variação: as ações dele são outro efeito na mesma foto, compartilhar, exportar e os detalhes.
 class ResultActions extends StatelessWidget {
   const ResultActions({
     super.key,
@@ -301,14 +302,20 @@ class ResultActions extends StatelessWidget {
     required this.onShare,
     required this.onExport,
     required this.onDetails,
+    this.animated = false,
   });
 
-  final VoidCallback onEdit;
+  /// Numa imagem, abre Editar com ela como foto. Num GIF ([animated]), volta a Editar com a foto
+  /// de onde ele saiu, para outro efeito (nulo quando a foto já saiu do rascunho).
+  final VoidCallback? onEdit;
   final VoidCallback? onVariation;
   final VoidCallback onUseAsReference;
   final VoidCallback onShare;
   final VoidCallback onExport;
   final VoidCallback onDetails;
+
+  /// O resultado é um GIF de um efeito animado.
+  final bool animated;
 
   @override
   Widget build(BuildContext context) {
@@ -336,6 +343,16 @@ class ResultActions extends StatelessWidget {
         ),
       ),
     );
+    if (animated) {
+      return Row(
+        children: [
+          action(Icons.gif_box_outlined, 'Outro efeito', onEdit),
+          action(Icons.ios_share_rounded, 'Compartilhar', onShare),
+          action(Icons.save_alt_rounded, 'Exportar', onExport),
+          action(Icons.info_outline_rounded, 'Detalhes', onDetails),
+        ],
+      );
+    }
     return Row(
       children: [
         action(Icons.auto_fix_high_rounded, 'Editar', onEdit),

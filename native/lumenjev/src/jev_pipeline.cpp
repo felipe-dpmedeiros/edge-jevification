@@ -1,4 +1,7 @@
 #include "jev_pipeline.h"
+#include "jev_anim.h"
+#include "jev_dense.h"
+#include "jev_gif.h"
 #include "jev_vision.h"
 
 #include "llama.h"
@@ -22,60 +25,61 @@ static double now_s() { return std::chrono::duration<double>(std::chrono::steady
 struct LayerViz {
     static constexpr int STRIDE = 4;
     static constexpr int DS = HIDDEN / STRIDE;
+    int n = N_CODES;                       // tokens visualizados: as 128 decisões da imagem ou as 432 consultas densas
     std::vector<float> basis[3];
     std::vector<float> prev_scores, prev_x;
     bool have_prev = false;
     Rng rng{7};
 
-    void reset() { have_prev = false; prev_scores.clear(); prev_x.clear(); for (auto & b : basis) b.clear(); }
+    void reset(int tokens = N_CODES) { n = tokens; have_prev = false; prev_scores.clear(); prev_x.clear(); for (auto & b : basis) b.clear(); }
 
     void project(const float * X, float * rgb, float * activity) {
-        std::vector<float> Z((size_t) N_CODES * DS);
+        std::vector<float> Z((size_t) n * DS);
         for (int c = 0; c < DS; ++c) {
             double mean = 0, var = 0;
-            for (int i = 0; i < N_CODES; ++i) mean += X[(size_t) i * HIDDEN + c * STRIDE];
-            mean /= N_CODES;
-            for (int i = 0; i < N_CODES; ++i) { const double d = X[(size_t) i * HIDDEN + c * STRIDE] - mean; var += d * d; }
-            const float inv = 1.f / (std::sqrt((float) (var / N_CODES)) + 1e-3f);
-            for (int i = 0; i < N_CODES; ++i) Z[(size_t) i * DS + c] = (X[(size_t) i * HIDDEN + c * STRIDE] - (float) mean) * inv;
+            for (int i = 0; i < n; ++i) mean += X[(size_t) i * HIDDEN + c * STRIDE];
+            mean /= n;
+            for (int i = 0; i < n; ++i) { const double d = X[(size_t) i * HIDDEN + c * STRIDE] - mean; var += d * d; }
+            const float inv = 1.f / (std::sqrt((float) (var / n)) + 1e-3f);
+            for (int i = 0; i < n; ++i) Z[(size_t) i * DS + c] = (X[(size_t) i * HIDDEN + c * STRIDE] - (float) mean) * inv;
         }
         for (int k = 0; k < 3; ++k) {
             if (basis[k].empty()) { basis[k].resize(DS); for (auto & x : basis[k]) x = rng.normal(); }
             std::vector<float> & v = basis[k];
             for (int it = 0; it < 3; ++it) {
-                std::vector<float> u(N_CODES), w(DS, 0.f);
-                for (int i = 0; i < N_CODES; ++i) { float s = 0; for (int c = 0; c < DS; ++c) s += Z[(size_t) i * DS + c] * v[c]; u[i] = s; }
-                for (int i = 0; i < N_CODES; ++i) for (int c = 0; c < DS; ++c) w[c] += u[i] * Z[(size_t) i * DS + c];
+                std::vector<float> u(n), w(DS, 0.f);
+                for (int i = 0; i < n; ++i) { float s = 0; for (int c = 0; c < DS; ++c) s += Z[(size_t) i * DS + c] * v[c]; u[i] = s; }
+                for (int i = 0; i < n; ++i) for (int c = 0; c < DS; ++c) w[c] += u[i] * Z[(size_t) i * DS + c];
                 for (int j = 0; j < k; ++j) {
                     float d = 0;
                     for (int c = 0; c < DS; ++c) d += w[c] * basis[j][c];
                     for (int c = 0; c < DS; ++c) w[c] -= d * basis[j][c];
                 }
-                float n = 0;
-                for (float x : w) n += x * x;
-                n = std::sqrt(n) + 1e-20f;
-                for (int c = 0; c < DS; ++c) v[c] = w[c] / n;
+                float nn = 0;
+                for (float x : w) nn += x * x;
+                nn = std::sqrt(nn) + 1e-20f;
+                for (int c = 0; c < DS; ++c) v[c] = w[c] / nn;
             }
         }
-        std::vector<float> sc((size_t) N_CODES * 3);
+        std::vector<float> sc((size_t) n * 3);
         for (int k = 0; k < 3; ++k)
-            for (int i = 0; i < N_CODES; ++i) { float s = 0; for (int c = 0; c < DS; ++c) s += Z[(size_t) i * DS + c] * basis[k][c]; sc[(size_t) i * 3 + k] = s; }
+            for (int i = 0; i < n; ++i) { float s = 0; for (int c = 0; c < DS; ++c) s += Z[(size_t) i * DS + c] * basis[k][c]; sc[(size_t) i * 3 + k] = s; }
         if (have_prev) {
             for (int k = 0; k < 3; ++k) {
                 float corr = 0;
-                for (int i = 0; i < N_CODES; ++i) corr += prev_scores[(size_t) i * 3 + k] * sc[(size_t) i * 3 + k];
-                if (corr < 0) { for (auto & x : basis[k]) x = -x; for (int i = 0; i < N_CODES; ++i) sc[(size_t) i * 3 + k] = -sc[(size_t) i * 3 + k]; }
+                for (int i = 0; i < n; ++i) corr += prev_scores[(size_t) i * 3 + k] * sc[(size_t) i * 3 + k];
+                if (corr < 0) { for (auto & x : basis[k]) x = -x; for (int i = 0; i < n; ++i) sc[(size_t) i * 3 + k] = -sc[(size_t) i * 3 + k]; }
             }
         }
         prev_scores = sc;
         for (int k = 0; k < 3; ++k) {
-            std::vector<float> s(N_CODES);
-            for (int i = 0; i < N_CODES; ++i) s[i] = sc[(size_t) i * 3 + k];
+            std::vector<float> s(n);
+            for (int i = 0; i < n; ++i) s[i] = sc[(size_t) i * 3 + k];
             std::sort(s.begin(), s.end());
-            const float lo = s[N_CODES * 5 / 100], hi = s[N_CODES * 95 / 100];
-            for (int i = 0; i < N_CODES; ++i) rgb[(size_t) i * 3 + k] = std::min(1.f, std::max(0.f, (sc[(size_t) i * 3 + k] - lo) / std::max(hi - lo, 1e-6f)));
+            const float lo = s[n * 5 / 100], hi = s[n * 95 / 100];
+            for (int i = 0; i < n; ++i) rgb[(size_t) i * 3 + k] = std::min(1.f, std::max(0.f, (sc[(size_t) i * 3 + k] - lo) / std::max(hi - lo, 1e-6f)));
         }
-        for (int i = 0; i < N_CODES; ++i) {
+        for (int i = 0; i < n; ++i) {
             float a = 0;
             if (have_prev) {
                 double dn = 0, pn = 0;
@@ -87,7 +91,7 @@ struct LayerViz {
             }
             activity[i] = a;
         }
-        prev_x.assign(X, X + (size_t) N_CODES * HIDDEN);
+        prev_x.assign(X, X + (size_t) n * HIDDEN);
         have_prev = true;
     }
 };
@@ -103,7 +107,15 @@ struct JevPipeline::Impl {
     JevHead head;
     JevDecoder dec;
     Model src_model;          // jev-source.gguf (edição)
-    JevVision vision;         // mmproj do Qwen3.5-4B (edição)
+    JevVision vision;         // mmproj do Qwen3.5-4B (edição e predição densa)
+    Model dense_model;        // jev-dense.gguf (profundidade, normais, segmentação)
+    JevDense dense;
+    // cache da predição densa: a foto em 768x576 (chave), os tokens visuais dela, o estado do backbone depois de
+    // [cabeçalho + foto + fim da visão] e os mapas já decididos (por tarefa)
+    uint64_t dense_key = 0;
+    std::vector<float> dense_vis;
+    std::vector<uint8_t> dense_snap;
+    std::map<int, DenseMap> dense_maps;
     // caches entre pedidos: os tokens visuais da última foto e o estado do backbone depois do último prefixo
     uint64_t img_key = 0;
     std::vector<float> img_embd;
@@ -119,6 +131,7 @@ struct JevPipeline::Impl {
     struct Tap {
         Impl * d = nullptr;
         bool active = false;
+        int gw = 16, gh = 8;                 // grade mostrada na tela: 16x8 decisões da imagem ou 24x18 consultas densas
         double t0 = 0;
         const JevEvents * ev = nullptr;
         LayerViz viz;
@@ -134,10 +147,11 @@ static bool tap_cb(ggml_tensor * t, bool ask, void * ud) {
     const int il = atoi(t->name + 6);
     s->buf.resize((size_t) ggml_nelements(t));
     ggml_backend_tensor_get(t, s->buf.data(), 0, s->buf.size() * sizeof(float));
-    s->rgb.resize(N_CODES * 3);
-    s->act.resize(N_CODES);
+    if (s->buf.size() < (size_t) s->viz.n * HIDDEN) return true;
+    s->rgb.resize((size_t) s->viz.n * 3);
+    s->act.resize((size_t) s->viz.n);
     s->viz.project(s->buf.data(), s->rgb.data(), s->act.data());
-    if (s->ev && s->ev->on_layer) s->ev->on_layer("backbone", il + 1, s->d->n_layer, (float) (now_s() - s->t0), 16, 8, s->rgb.data(), s->act.data());
+    if (s->ev && s->ev->on_layer) s->ev->on_layer("backbone", il + 1, s->d->n_layer, (float) (now_s() - s->t0), s->gw, s->gh, s->rgb.data(), s->act.data());
     return true;
 }
 
@@ -182,7 +196,9 @@ bool JevPipeline::load(const JevPaths & p, const JevOptions & o, std::string & e
     d.model = llama_model_load_from_file(p.backbone_gguf.c_str(), mp);
     if (!d.model) { err = "falha ao carregar o backbone " + p.backbone_gguf; return false; }
     llama_context_params cp = llama_context_default_params();
-    cp.n_ctx = 512; cp.n_batch = 512; cp.n_ubatch = 512; cp.n_seq_max = 1;
+    // 1024: a predição densa tem ~470 tokens de prefixo (432 da foto) e 432 consultas; as consultas precisam caber num único
+    // ubatch (512) para se verem todas na atenção não causal
+    cp.n_ctx = 1024; cp.n_batch = 512; cp.n_ubatch = 512; cp.n_seq_max = 1;
     cp.n_threads = o.n_threads; cp.n_threads_batch = o.n_threads;
     cp.embeddings = true;   // o patch pula a cabeça do vocabulário neste modo
     d.tap.d = &d;
@@ -280,6 +296,17 @@ static bool edit_texts(const JevEdit & e, std::string & instruction, std::string
     return true;
 }
 
+// Mapa de profundidade (cinza) ou foto? Mais de 2% dos pixels com canais diferentes = foto colorida.
+static bool is_grayscale(const std::vector<uint8_t> & rgb) {
+    const size_t n = rgb.size() / 3;
+    size_t colored = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const int r = rgb[i * 3], g = rgb[i * 3 + 1], b = rgb[i * 3 + 2];
+        if (std::max({ std::abs(r - g), std::abs(g - b), std::abs(r - b) }) > 12) ++colored;
+    }
+    return colored * 50 < n;
+}
+
 bool JevPipeline::generate(const std::string & prompt, uint64_t seed, const JevEvents & ev, std::vector<uint8_t> & rgb_out, Timings * tm, std::string & err) {
     Impl & d = *d_;
     const llama_vocab * vocab = llama_model_get_vocab(d.model);
@@ -316,6 +343,25 @@ bool JevPipeline::generate_edit(const JevEdit & e, uint64_t seed, const JevEvent
     // A leitura da foto conta como a etapa "text" (ler o pedido): a tela não ganha uma etapa nova.
     const double t0 = now_s();
     if (ev.on_stage) ev.on_stage("text", true, 0.f);
+    // Profundidade -> imagem com uma foto comum: o modelo decide antes a profundidade dela (a cabeça densa do mesmo
+    // checkpoint) e a tarefa recebe o mapa "claro = perto" que espera. Um mapa de profundidade (cinza) segue direto.
+    if (e.task == "depth" && !is_grayscale(src)) {
+        if (!can_dense()) { err = "JEV_DENSE_MISSING: para usar uma foto colorida, a profundidade precisa de jev-dense.gguf"; return false; }
+        JevEvents quiet;
+        quiet.cancel = ev.cancel;
+        quiet.threads = ev.threads;
+        std::vector<DenseMap> maps;
+        if (!dense(src.data(), IMAGE_SIZE, IMAGE_SIZE, { DenseTask::Depth }, quiet, maps, nullptr, err)) return false;
+        std::vector<float> depth, disp, big((size_t) IMAGE_SIZE * IMAGE_SIZE);
+        dense_depth_m(maps[0], depth);
+        depth_to_disparity(depth, disp);
+        resize_f32_bilinear(disp.data(), maps[0].w, maps[0].h, 1, big.data(), IMAGE_SIZE, IMAGE_SIZE);
+        guided_filter(src.data(), IMAGE_SIZE, IMAGE_SIZE, big.data(), 1, 6, 2e-3f, d.opt.n_threads);
+        for (size_t i = 0; i < big.size(); ++i) {
+            const uint8_t v = (uint8_t) std::lround(std::min(1.f, std::max(0.f, big[i])) * 255.f);
+            src[i * 3] = src[i * 3 + 1] = src[i * 3 + 2] = v;
+        }
+    }
     // Os tokens da foto só dependem da foto (já em cinza no colorir): variações da mesma foto não repetem a visão.
     const uint64_t img_key = fnv1a(src.data(), src.size());
     if (d.img_key != img_key || d.img_embd.empty()) {
@@ -399,7 +445,8 @@ bool JevPipeline::run(const std::string & clip_text, const PrefixSpec & P, const
     auto decide_tail = [&](llama_pos next, const std::vector<float> & tail, std::vector<float> & hq, bool taps) -> bool {
         if (taps) {
             // a entrada da camada 0: as 128 decisões ainda sem o backbone (cores no mesmo PCA das camadas)
-            d.tap.viz.reset();
+            d.tap.viz.reset(N_CODES);
+            d.tap.gw = 16; d.tap.gh = 8;
             d.tap.d = &d;
             d.tap.ev = &ev;
             d.tap.t0 = t_start;
@@ -571,6 +618,334 @@ bool JevPipeline::run(const std::string & clip_text, const PrefixSpec & P, const
     if (!d.dec.decode(codes, d.head.codebook(), text, d.opt.use_fa, d.opt.preview_every, fcb, ev.cancel, image, &before_layer, source)) { err = cancelled() ? "cancelado" : "falha no decodificador"; return false; }
     rgb_out.resize((size_t) IMAGE_SIZE * IMAGE_SIZE * 3);
     for (size_t i = 0; i < rgb_out.size(); ++i) rgb_out[i] = (uint8_t) std::lround(std::min(1.f, std::max(0.f, image[i])) * 255.f);
+    T.decode = now_s() - t0;
+    stage("decode", false);
+    T.total = now_s() - t_start;
+    if (tm) *tm = T;
+    return true;
+}
+
+// ------------------------------------------------------------------------------------------------ predição densa
+
+bool JevPipeline::can_dense() const { return d_->dense.ready() && d_->vision.loaded(); }
+
+bool JevPipeline::ensure_dense(const std::string & mmproj, const std::string & dense_gguf, std::string & err) {
+    Impl & d = *d_;
+    if (!d.dense.ready()) {
+        if (dense_gguf.empty()) { err = "JEV_DENSE_MISSING: falta jev-dense.gguf"; return false; }
+        if (!d.dense_model.load(dense_gguf, err)) { err = "JEV_DENSE_MISSING: " + err; return false; }
+        if (!d.dense.init(d.be, d.dense_model, err)) { err = "JEV_DENSE_MISSING: " + err; return false; }
+    }
+    if (!d.vision.loaded()) {
+        if (mmproj.empty()) { err = "JEV_VISION_MISSING: falta a torre de visão (mmproj)"; return false; }
+        if (!d.vision.load(mmproj, d.model, d.opt.n_threads, err)) { err = "JEV_VISION_MISSING: " + err; return false; }
+    }
+    return true;
+}
+
+// rampa de cor da profundidade na tela: longe = escuro e frio, perto = claro e quente
+static void heat(float t, float * c) {
+    static const float stops[5][3] = { { 0.05f, 0.03f, 0.12f }, { 0.36f, 0.07f, 0.43f }, { 0.80f, 0.24f, 0.27f },
+                                       { 0.98f, 0.62f, 0.20f }, { 0.99f, 0.96f, 0.75f } };
+    t = std::min(1.f, std::max(0.f, t)) * 4.f;
+    const int i = std::min(3, (int) t);
+    const float f = t - (float) i;
+    for (int k = 0; k < 3; ++k) c[k] = stops[i][k] * (1.f - f) + stops[i + 1][k] * f;
+}
+
+// Cor de cada consulta na tela (a grade 24x18 no lugar dos 128 códigos da imagem): a média do mapa decidido na célula.
+// Profundidade: rampa de calor; normais: (n + 1) / 2; segmentação: a cor da classe mais votada. A confiança é a
+// probabilidade média da classe vencedora na segmentação e 1 nos mapas contínuos.
+static void cell_colors(const DenseMap & m, int gw, int gh, std::vector<float> & rgb, std::vector<float> & conf) {
+    const int cw = m.w / gw, chh = m.h / gh;
+    rgb.assign((size_t) gw * gh * 3, 0.f);
+    conf.assign((size_t) gw * gh, 1.f);
+    const size_t N = (size_t) m.w * m.h;
+    if (m.task == DenseTask::Depth) {
+        std::vector<float> depth, disp;
+        dense_depth_m(m, depth);
+        depth_to_disparity(depth, disp);
+        for (int i = 0; i < gw * gh; ++i) {
+            const int bx = (i % gw) * cw, by = (i / gw) * chh;
+            float s = 0;
+            for (int y = 0; y < chh; ++y) for (int x = 0; x < cw; ++x) s += disp[(size_t) (by + y) * m.w + bx + x];
+            heat(s / (float) (cw * chh), &rgb[(size_t) i * 3]);
+        }
+    } else if (m.task == DenseTask::Normal) {
+        std::vector<float> n3;
+        dense_normals(m, n3);
+        for (int i = 0; i < gw * gh; ++i) {
+            const int bx = (i % gw) * cw, by = (i / gw) * chh;
+            float s[3] = { 0, 0, 0 };
+            for (int y = 0; y < chh; ++y)
+                for (int x = 0; x < cw; ++x)
+                    for (int k = 0; k < 3; ++k) s[k] += n3[((size_t) (by + y) * m.w + bx + x) * 3 + k];
+            const float nn = std::sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]) + 1e-6f;
+            for (int k = 0; k < 3; ++k) rgb[(size_t) i * 3 + k] = 0.5f * (s[k] / nn + 1.f);
+        }
+    } else {
+        static const float pal[13][3] = { { .80f, .45f, .55f }, { .95f, .80f, .30f }, { .75f, .85f, .95f }, { .90f, .55f, .20f },
+                                          { .55f, .40f, .30f }, { .60f, .35f, .70f }, { .95f, .95f, .55f }, { .30f, .75f, .70f },
+                                          { .85f, .30f, .35f }, { .45f, .65f, .30f }, { .25f, .25f, .35f }, { .82f, .80f, .75f },
+                                          { .45f, .70f, .95f } };
+        for (int i = 0; i < gw * gh; ++i) {
+            const int bx = (i % gw) * cw, by = (i / gw) * chh;
+            int votes[13] = { 0 };
+            float psum = 0;
+            for (int y = 0; y < chh; ++y)
+                for (int x = 0; x < cw; ++x) {
+                    const size_t q = (size_t) (by + y) * m.w + bx + x;
+                    int best = 0;
+                    float mx = m.raw[q], z = 0;
+                    for (int c = 1; c < m.c; ++c) if (m.raw[(size_t) c * N + q] > mx) { mx = m.raw[(size_t) c * N + q]; best = c; }
+                    for (int c = 0; c < m.c; ++c) z += std::exp(m.raw[(size_t) c * N + q] - mx);
+                    psum += 1.f / z;
+                    ++votes[best];
+                }
+            const int win = (int) (std::max_element(votes, votes + 13) - votes);
+            for (int k = 0; k < 3; ++k) rgb[(size_t) i * 3 + k] = pal[win][k];
+            conf[i] = psum / (float) (cw * chh);
+        }
+    }
+}
+
+bool JevPipeline::dense(const uint8_t * rgb, int w, int h, const std::vector<DenseTask> & tasks, const JevEvents & ev,
+                        std::vector<DenseMap> & out, Timings * tm, std::string & err) {
+    Impl & d = *d_;
+    out.clear();
+    if (!can_dense()) { err = "JEV_DENSE_MISSING: a predição densa precisa de jev-dense.gguf e da torre de visão"; return false; }
+    const double t_start = now_s();
+    auto stage = [&](const char * s, bool begin) { if (ev.on_stage) ev.on_stage(s, begin, (float) (now_s() - t_start)); };
+    auto cancelled = [&]() { return ev.cancel && ev.cancel->load(); };
+    auto apply_threads = [&]() {
+        if (!ev.threads) return;
+        const int n = ev.threads->load();
+        if (n > 0 && n != d.opt.n_threads) set_threads(n);
+    };
+    Timings T;
+    apply_threads();
+    if (ev.cancel) llama_set_abort_callback(d.ctx, abort_cb, ev.cancel);
+
+    // ---- a foto: 768x576 como no paper (bilinear, sem normalizar); a torre de visão dá 24x18 tokens, um por consulta ----
+    stage("text", true);
+    double t0 = now_s();
+    const int IW = d.dense.input_w(), IH = d.dense.input_h(), gw = d.dense.grid_w(), gh = d.dense.grid_h(), n = d.dense.n();
+    std::vector<uint8_t> in((size_t) IW * IH * 3);
+    resize_rgb_bilinear(rgb, w, h, in.data(), IW, IH);
+    const uint64_t key = fnv1a(in.data(), in.size(), 0x6a65762d64656e73ull);
+    if (d.dense_key != key || d.dense_vis.empty()) {
+        d.dense_key = 0;
+        d.dense_vis.clear();
+        d.dense_snap.clear();
+        d.dense_maps.clear();
+        int nx = 0, ny = 0;
+        if (!d.vision.encode(in.data(), IW, IH, d.dense_vis, nx, ny, err)) return false;
+        if (nx != gw || ny != gh) {
+            err = "a torre de visão deu " + std::to_string(nx) + "x" + std::to_string(ny) + " tokens (a predição densa espera " +
+                  std::to_string(gw) + "x" + std::to_string(gh) + ")";
+            d.dense_vis.clear();
+            return false;
+        }
+        d.dense_key = key;
+    }
+    T.vision = now_s() - t0;
+    stage("text", false);
+    if (cancelled()) { err = "cancelado"; return false; }
+
+    const llama_vocab * vocab = llama_model_get_vocab(d.model);
+    const std::vector<llama_token> head = tokenize(vocab, "<|im_start|>user\n<|vision_start|>"), vend = tokenize(vocab, "<|vision_end|>"),
+                                   tail = tokenize(vocab, "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n");
+    const llama_pos s0 = (llama_pos) head.size();
+    auto text_batch = [&](const std::vector<llama_token> & toks, llama_pos p0) -> bool {
+        if (toks.empty()) return true;
+        llama_batch_ext * b = llama_batch_ext_init(d.ctx);
+        for (size_t i = 0; i < toks.size(); ++i) {
+            const int32_t idx = llama_batch_ext_add_token(b, 0, toks[i]);
+            llama_pos p = p0 + (llama_pos) i;
+            llama_batch_ext_set_pos(b, idx, &p);
+            llama_batch_ext_set_output_embd(b, idx, false);
+        }
+        const int rc = llama_process(d.ctx, LLAMA_PROCESS_TYPE_DECODE, b);
+        llama_batch_ext_free(b);
+        if (rc != 0) { err = cancelled() ? "cancelado" : "falha no passe do prefixo"; return false; }
+        return true;
+    };
+
+    for (DenseTask task : tasks) {
+        auto hit = d.dense_maps.find((int) task);
+        if (hit != d.dense_maps.end()) { out.push_back(hit->second); continue; }
+
+        // ---- backbone: [cabeçalho, foto, fim da visão] em atenção causal (estado guardado entre as tarefas da mesma foto), a
+        // instrução da tarefa, e as 432 consultas de uma vez, que se veem (atenção não causal). Posições como no paper
+        // (model.py::dense_states): tempo = última posição do prefixo + 1, linha e coluna = início da foto + célula.
+        stage("backbone", true);
+        t0 = now_s();
+        apply_threads();
+        llama_memory_clear(llama_get_memory(d.ctx), true);
+        llama_set_causal_attn(d.ctx, true);
+        d.tap.active = false;
+        llama_pos next = s0 + std::max(gw, gh);
+        const bool restored = !d.dense_snap.empty() && llama_state_seq_set_data(d.ctx, d.dense_snap.data(), d.dense_snap.size(), 0) > 0;
+        if (!restored) {
+            llama_memory_clear(llama_get_memory(d.ctx), true);
+            d.dense_snap.clear();
+            if (!text_batch(head, 0)) return false;
+            llama_batch_ext * b = llama_batch_ext_init(d.ctx);
+            for (int i = 0; i < n; ++i) {
+                llama_embd e = { d.dense_vis.data() + (size_t) i * HIDDEN, 1, (size_t) HIDDEN };
+                const int32_t idx = llama_batch_ext_add_embd(b, 0, e);
+                const llama_pos p4[4] = { s0, s0 + i / gw, s0 + i % gw, 0 };   // [t, y, x, z]
+                llama_batch_ext_set_pos(b, idx, p4);
+                llama_batch_ext_set_output_embd(b, idx, false);
+            }
+            const int rc = llama_process(d.ctx, LLAMA_PROCESS_TYPE_DECODE, b);
+            llama_batch_ext_free(b);
+            if (rc != 0) { err = cancelled() ? "cancelado" : "falha no passe da foto"; return false; }
+            if (!text_batch(vend, next)) return false;
+            const size_t ns = llama_state_seq_get_size(d.ctx, 0);
+            d.dense_snap.resize(ns);
+            if (llama_state_seq_get_data(d.ctx, d.dense_snap.data(), ns, 0) != ns) d.dense_snap.clear();
+        }
+        next += (llama_pos) vend.size();
+        std::vector<llama_token> after = tokenize(vocab, JevDense::instruction(task), 128);
+        after.insert(after.end(), tail.begin(), tail.end());
+        if (!text_batch(after, next)) return false;
+        const llama_pos end = next + (llama_pos) after.size();
+        T.prefix_tokens = (int) (head.size() + (size_t) n + vend.size() + after.size());
+
+        std::vector<float> q;
+        if (!d.dense.queries(d.dense_vis.data(), q)) { err = "falha nas consultas densas"; return false; }
+        const bool taps = d.opt.taps && (bool) ev.on_layer;
+        if (taps) {
+            d.tap.viz.reset(n);
+            d.tap.gw = gw; d.tap.gh = gh;
+            d.tap.d = &d; d.tap.ev = &ev; d.tap.t0 = t_start;
+            std::vector<float> rgb0((size_t) n * 3), act0((size_t) n);
+            d.tap.viz.project(q.data(), rgb0.data(), act0.data());
+            ev.on_layer("backbone", 0, d.n_layer, (float) (now_s() - t_start), gw, gh, rgb0.data(), act0.data());
+        }
+        llama_set_causal_attn(d.ctx, false);
+        d.tap.active = taps;
+        {
+            llama_batch_ext * b = llama_batch_ext_init(d.ctx);
+            for (int i = 0; i < n; ++i) {
+                llama_embd e = { q.data() + (size_t) i * HIDDEN, 1, (size_t) HIDDEN };
+                const int32_t idx = llama_batch_ext_add_embd(b, 0, e);
+                const llama_pos p4[4] = { end, s0 + i / gw, s0 + i % gw, 0 };
+                llama_batch_ext_set_pos(b, idx, p4);
+                llama_batch_ext_set_output_embd(b, idx, true);
+            }
+            const int rc = llama_process(d.ctx, LLAMA_PROCESS_TYPE_DECODE, b);
+            llama_batch_ext_free(b);
+            d.tap.active = false;
+            llama_set_causal_attn(d.ctx, true);
+            if (rc != 0) { err = cancelled() ? "cancelado" : "falha no passe das consultas densas"; return false; }
+        }
+        const float * hp = llama_get_embeddings(d.ctx);
+        if (!hp) { err = "o backbone não devolveu estados"; return false; }
+        std::vector<float> hq(hp, hp + (size_t) n * HIDDEN);
+        T.backbone += now_s() - t0;
+        ++T.backbone_passes;
+        stage("backbone", false);
+        if (cancelled()) { err = "cancelado"; return false; }
+
+        // ---- a cabeça da tarefa e a montagem das janelas ----
+        stage("head", true);
+        t0 = now_s();
+        apply_threads();
+        DenseMap map;
+        if (!d.dense.readout(task, hq, map)) { err = "falha na cabeça densa"; return false; }
+        if (ev.on_codes) {
+            std::vector<float> crgb, conf;
+            cell_colors(map, gw, gh, crgb, conf);
+            ev.on_codes(gw, gh, crgb.data(), conf.data());
+        }
+        T.head += now_s() - t0;
+        stage("head", false);
+        d.dense_maps[(int) task] = map;
+        out.push_back(std::move(map));
+    }
+    T.total = now_s() - t_start;
+    if (tm) *tm = T;
+    return true;
+}
+
+// Referencial das normais do checkpoint (o dos rótulos do NYUv2 usados no treino) para o da tela: x à direita, y para cima,
+// z para quem olha. O checkpoint devolve (direita, para dentro da cena, para cima). Conferido numa sala gerada
+// (média por classe e região): parede da esquerda +0,62 no canal 0, a da direita -0,60; chão +0,94 e teto -0,89 no
+// canal 2; parede do fundo -0,90 no canal 1. Tela = (canal 0, canal 2, -canal 1).
+static const int NORMAL_SRC[3] = { 0, 2, 1 };
+static constexpr int ANIM_MAX_SIDE = 640;
+static const float NORMAL_SIGN[3] = { 1.f, 1.f, -1.f };
+
+bool JevPipeline::animate(const JevAnimRequest & r, const JevEvents & ev, std::vector<uint8_t> & gif, Timings * tm, std::string & err) {
+    Impl & d = *d_;
+    if (!r.rgb || r.w <= 0 || r.h <= 0) { err = "efeito sem foto"; return false; }
+    // Foto grande (a da câmera tem 12 MP): a animação sai com no máximo ANIM_MAX_SIDE px no lado maior. Mais que isso
+    // seriam 60 quadros de centenas de MB e um GIF enorme; e a cabeça densa foi treinada com fotos de 640x480.
+    const uint8_t * photo = r.rgb;
+    int W = r.w, H = r.h;
+    std::vector<uint8_t> small;
+    if (std::max(W, H) > ANIM_MAX_SIDE) {
+        const double s = (double) ANIM_MAX_SIDE / (double) std::max(W, H);
+        const int W2 = std::max(16, (int) std::lround(W * s)), H2 = std::max(16, (int) std::lround(H * s));
+        downscale_rgb_area(photo, W, H, W2, H2, small);
+        photo = small.data();
+        W = W2;
+        H = H2;
+    }
+    DenseTask task;
+    if (r.effect == "gif3d" || r.effect == "giffocus") task = DenseTask::Depth;
+    else if (r.effect == "giflight") task = DenseTask::Normal;
+    else { err = "efeito desconhecido: " + r.effect; return false; }
+    const double t_start = now_s();
+    std::vector<DenseMap> maps;
+    Timings T;
+    if (!dense(photo, W, H, { task }, ev, maps, &T, err)) return false;
+    auto stage = [&](const char * s, bool begin) { if (ev.on_stage) ev.on_stage(s, begin, (float) (now_s() - t_start)); };
+
+    // ---- renderização e GIF ----
+    stage("decode", true);
+    const double t0 = now_s();
+    const int threads = std::max(1, ev.threads && ev.threads->load() > 0 ? ev.threads->load() : d.opt.n_threads);
+    AnimParams ap;
+    ap.frames = std::max(2, r.frames);
+    ap.delay_cs = std::max(2, r.delay_cs);
+    ap.threads = threads;
+    ap.cancel = ev.cancel;
+    GifFrames frames;
+    const int every = std::max(1, ap.frames / 10);
+    FrameSink sink = [&](int k, int count, const uint8_t * px) {
+        if (ev.on_frame && (k % every == 0 || k + 1 == count)) ev.on_frame(k + 1, count, (float) (now_s() - t_start), px, W, H);
+    };
+    const int radius = std::max(2, std::min(W, H) / 80);
+    bool ok = false;
+    if (task == DenseTask::Depth) {
+        std::vector<float> depth, disp, big((size_t) W * H);
+        dense_depth_m(maps[0], depth);
+        depth_to_disparity(depth, disp);
+        resize_f32_bilinear(disp.data(), maps[0].w, maps[0].h, 1, big.data(), W, H);
+        guided_filter(photo, W, H, big.data(), 1, radius, 2e-3f, threads);
+        for (float & v : big) v = std::min(1.f, std::max(0.f, v));
+        ok = r.effect == "gif3d" ? anim_parallax(photo, W, H, big.data(), ap, frames, sink) : anim_focus(photo, W, H, big.data(), ap, frames, sink);
+    } else {
+        std::vector<float> n3, big((size_t) W * H * 3);
+        dense_normals(maps[0], n3);
+        resize_f32_bilinear(n3.data(), maps[0].w, maps[0].h, 3, big.data(), W, H);
+        // Normais com janela maior e eps alto: dentro de uma área lisa (uma parede) o filtro vira média e a parede sai
+        // plana, sem as manchas que a luz revelaria; nas bordas fortes da foto ele segura a quina.
+        guided_filter(photo, W, H, big.data(), 3, std::max(4, std::min(W, H) / 24), 1e-2f, threads);
+        for (size_t q = 0; q < (size_t) W * H; ++q) {
+            float * v = &big[q * 3];
+            const float m[3] = { v[0], v[1], v[2] };
+            for (int k = 0; k < 3; ++k) v[k] = NORMAL_SIGN[k] * m[NORMAL_SRC[k]];
+            const float nn = 1.f / std::max(std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), 1e-6f);
+            for (int k = 0; k < 3; ++k) v[k] *= nn;
+        }
+        ok = anim_light(photo, W, H, big.data(), ap, frames, sink);
+    }
+    if (!ok) { err = ev.cancel && ev.cancel->load() ? "cancelado" : "falha na animação"; return false; }
+    if (!encode_gif(frames, gif)) { err = "falha ao codificar o GIF"; return false; }
     T.decode = now_s() - t0;
     stage("decode", false);
     T.total = now_s() - t_start;

@@ -1,6 +1,8 @@
 package io.github.felipedpmedeiros.edgejevification.engine
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -18,6 +20,11 @@ import kotlin.random.Random
  * last layers sort them into regions that will become sky, sun, ridge, water and ground (colors
  * settle, activity falls). The head snaps each token to a codebook entry, less sure on region
  * borders. The decoder paints coarse to fine: a blurry, noisy rough first, the picture at the end.
+ *
+ * The animated effects tell the dense heads' story instead: 432 queries (24 × 18 over the photo) go through the same
+ * backbone and settle into near and far, a head reads the depth (or the surface normals) of each cell, and the photo
+ * moves with it: the camera drifts ([animationFrame] "gif3d"), the focus travels ("giffocus"), a light sweeps
+ * ("giflight").
  */
 internal class JevSynth(seed: Long) {
     companion object {
@@ -27,6 +34,29 @@ internal class JevSynth(seed: Long) {
         const val DECODER_LAYERS = 24
         const val FRAME_SIZE = 128
         const val IMAGE_SIZE = 512
+
+        /** The dense queries: one per vision token of the photo, 24 × 18. */
+        const val DENSE_COLUMNS = 24
+        const val DENSE_ROWS = 18
+
+        /** The engine's depth ramp on screen (jev_pipeline.cpp, heat): far dark and cold, near bright and warm. */
+        private val HEAT = arrayOf(
+            floatArrayOf(0.05f, 0.03f, 0.12f),
+            floatArrayOf(0.36f, 0.07f, 0.43f),
+            floatArrayOf(0.80f, 0.24f, 0.27f),
+            floatArrayOf(0.98f, 0.62f, 0.20f),
+            floatArrayOf(0.99f, 0.96f, 0.75f),
+        )
+
+        /** The fake's loop: 20 frames of 12 cs, 2.4 s like the engine's 60 of 4 cs, and a lighter GIF. */
+        const val GIF_FRAMES = 20
+        const val GIF_DELAY_CS = 12
+
+        /** Like the engine: about one frame in ten goes to the run screen, and the last. */
+        fun shownFrames(count: Int): List<Int> {
+            val every = max(1, count / 10)
+            return (0 until count).filter { it % every == 0 || it == count - 1 }
+        }
 
         /** "PCA" colors of the regions: arbitrary, like real principal components, but distinct. */
         private val REGION_COLORS = arrayOf(
@@ -62,6 +92,8 @@ internal class JevSynth(seed: Long) {
     }
     private var chaos = FloatArray(COLUMNS * ROWS * 3) { 0.5f }
     private var previous: FloatArray? = null
+    private var denseChaos = FloatArray(DENSE_COLUMNS * DENSE_ROWS * 3) { 0.5f }
+    private var densePrevious: FloatArray? = null
 
     /** Region of a point in the picture (0 upper sky, 1 glow, 2 sun, 3 ridge, 4 water, 5 ground). */
     fun regionOf(x: Float, y: Float): Int {
@@ -199,6 +231,254 @@ internal class JevSynth(seed: Long) {
     /** ARGB pixels of the full picture at [size] × [size]. */
     fun picture(size: Int): IntArray = IntArray(size * size) { i ->
         scene((i % size + 0.5f) / size, (i / size + 0.5f) / size)
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Dense heads: the animated effects
+    // ------------------------------------------------------------------------------------------
+
+    /**
+     * How near each pixel of a [size] × [size] photo is (0 far, 1 near): the ground comes closer toward the bottom, the
+     * subject in the middle stands out, and the photo's own light and shade add relief. A plausible stand-in for the
+     * depth head, not a measurement.
+     */
+    fun nearness(photo: IntArray, size: Int): FloatArray {
+        val luma = FloatArray(size * size) { i ->
+            val p = photo[i]
+            (0.299f * (p shr 16 and 255) + 0.587f * (p shr 8 and 255) + 0.114f * (p and 255)) / 255f
+        }
+        val soft = boxBlur(luma, size, max(1, size / 64))
+        return FloatArray(size * size) { i ->
+            val x = (i % size + 0.5f) / size
+            val y = (i / size + 0.5f) / size
+            val ground = 0.12f + 0.62f * y.pow(1.3f)
+            val dx = x - 0.5f
+            val dy = y - 0.58f
+            val subject = 0.30f * exp(-(dx * dx * 7f + dy * dy * 5f))
+            (ground + subject + 0.16f * (soft[i] - 0.5f)).coerceIn(0f, 1f)
+        }
+    }
+
+    /** The mean of [field] over each cell of the 24 × 18 grid of dense queries. */
+    fun denseCells(field: FloatArray, size: Int): FloatArray {
+        val cells = FloatArray(DENSE_COLUMNS * DENSE_ROWS)
+        for (row in 0 until DENSE_ROWS) for (column in 0 until DENSE_COLUMNS) {
+            val x0 = column * size / DENSE_COLUMNS
+            val x1 = max(x0 + 1, (column + 1) * size / DENSE_COLUMNS)
+            val y0 = row * size / DENSE_ROWS
+            val y1 = max(y0 + 1, (row + 1) * size / DENSE_ROWS)
+            var sum = 0f
+            for (y in y0 until y1) for (x in x0 until x1) sum += field[y * size + x]
+            cells[row * DENSE_COLUMNS + column] = sum / ((x1 - x0) * (y1 - y0))
+        }
+        return cells
+    }
+
+    /**
+     * The color a cell settles into, as the engine paints it: depth on its heat ramp (far dark and cold, near bright and
+     * warm), the normal as (n + 1) / 2.
+     */
+    private fun denseColor(cells: FloatArray, cell: Int, normals: Boolean, out: FloatArray, at: Int) {
+        if (normals) {
+            val column = cell % DENSE_COLUMNS
+            val row = cell / DENSE_COLUMNS
+            val left = cells[row * DENSE_COLUMNS + max(0, column - 1)]
+            val right = cells[row * DENSE_COLUMNS + min(DENSE_COLUMNS - 1, column + 1)]
+            val up = cells[max(0, row - 1) * DENSE_COLUMNS + column]
+            val down = cells[min(DENSE_ROWS - 1, row + 1) * DENSE_COLUMNS + column]
+            val nx = -(right - left) * 6f
+            val ny = (down - up) * 6f
+            val length = sqrt(nx * nx + ny * ny + 1f)
+            out[at] = 0.5f + 0.5f * nx / length
+            out[at + 1] = 0.5f + 0.5f * ny / length
+            out[at + 2] = 0.5f + 0.5f / length
+        } else {
+            val t = cells[cell].coerceIn(0f, 1f) * 4f
+            val i = min(3, t.toInt())
+            val f = t - i
+            for (k in 0 until 3) out[at + k] = HEAT[i][k] * (1f - f) + HEAT[i + 1][k] * f
+        }
+    }
+
+    /**
+     * The 24 × 18 mosaic of the dense queries after backbone layer [layer] (1-based): the same stir and settle as
+     * [layer], toward the colors of [cells] (the nearness per cell). Call in order.
+     */
+    fun denseLayer(layer: Int, cells: FloatArray, normals: Boolean): Pair<FloatArray, FloatArray> {
+        val count = DENSE_COLUMNS * DENSE_ROWS
+        val t = layer.toFloat() / BACKBONE_LAYERS
+        val stir = smoothstep(t / 0.25f)
+        val settle = smoothstep((t - 0.35f) / 0.55f)
+        denseChaos = FloatArray(denseChaos.size) { i -> (0.62f * denseChaos[i] + 0.38f * random.nextFloat()).coerceIn(0f, 1f) }
+        val target = FloatArray(count * 3)
+        for (cell in 0 until count) denseColor(cells, cell, normals, target, cell * 3)
+        val rgb = FloatArray(count * 3) { i ->
+            val wild = start[i % 3] * (1f - stir) + denseChaos[i] * stir
+            (wild * (1f - settle) + target[i] * settle).coerceIn(0f, 1f)
+        }
+        val before = densePrevious ?: FloatArray(rgb.size) { start[it % 3] }
+        val activity = FloatArray(count) { cell ->
+            var sum = 0f
+            for (c in 0 until 3) sum += abs(rgb[cell * 3 + c] - before[cell * 3 + c])
+            (sum * 2.2f).coerceIn(0f, 1f)
+        }
+        densePrevious = rgb
+        return rgb to activity
+    }
+
+    /**
+     * The head's reading of each cell, in depth or normal colors. Like the engine, a continuous map has no class to be
+     * sure of: the confidence is 1 everywhere.
+     */
+    fun denseCodes(cells: FloatArray, normals: Boolean): Pair<FloatArray, FloatArray> {
+        val count = DENSE_COLUMNS * DENSE_ROWS
+        val rgb = FloatArray(count * 3)
+        for (cell in 0 until count) denseColor(cells, cell, normals, rgb, cell * 3)
+        return rgb to FloatArray(count) { 1f }
+    }
+
+    /** What one effect needs from the photo, computed once for all its frames. */
+    class AnimationInput internal constructor(
+        val photo: IntArray,
+        val size: Int,
+        val near: FloatArray,
+        internal val softBlur: IntArray?,
+        internal val strongBlur: IntArray?,
+        internal val normals: FloatArray?,
+    )
+
+    fun animationInput(effect: String, photo: IntArray, size: Int, near: FloatArray): AnimationInput = when (effect) {
+        "giffocus" -> AnimationInput(photo, size, near, boxBlurArgb(photo, size, max(1, size / 170)), boxBlurArgb(photo, size, max(2, size / 70)), null)
+        "giflight" -> AnimationInput(photo, size, near, null, null, surfaceNormals(boxBlur(near, size, max(1, size / 100)), size))
+        else -> AnimationInput(photo, size, near, null, null, null)
+    }
+
+    /** Frame [k] of [count] of an effect: the loop closes on itself (frame [count] would be frame 0). */
+    fun animationFrame(effect: String, input: AnimationInput, k: Int, count: Int): IntArray {
+        val theta = 2.0 * PI * k / count
+        return when (effect) {
+            "gif3d" -> parallax(input, cos(theta).toFloat(), sin(theta).toFloat())
+            "giffocus" -> focus(input, (0.5 + 0.5 * cos(theta)).toFloat())
+            "giflight" -> light(input, cos(theta).toFloat(), sin(theta).toFloat())
+            else -> throw IllegalArgumentException("efeito desconhecido: $effect")
+        }
+    }
+
+    /** The camera drifts in a small ellipse: near things slide more than far ones, the photo zooms in a little. */
+    private fun parallax(input: AnimationInput, cx: Float, cy: Float): IntArray {
+        val size = input.size
+        val half = size / 2f
+        val zoom = 1f / 1.06f
+        val dx = 0.030f * size * cx
+        val dy = 0.018f * size * cy
+        return IntArray(size * size) { i ->
+            val shift = input.near[i] - 0.4f
+            val x = half + ((i % size) + 0.5f - half) * zoom - dx * shift - 0.5f
+            val y = half + ((i / size) + 0.5f - half) * zoom - dy * shift - 0.5f
+            bilinear(input.photo, size, x, y)
+        }
+    }
+
+    /** The plane in focus: sharp where the photo is that near, softer the farther from it. */
+    private fun focus(input: AnimationInput, focusNear: Float): IntArray {
+        val soft = input.softBlur!!
+        val strong = input.strongBlur!!
+        return IntArray(input.size * input.size) { i ->
+            val blur = (abs(input.near[i] - focusNear) * 2.2f).coerceIn(0f, 1f)
+            if (blur < 0.5f) mix(input.photo[i], soft[i], blur * 2f) else mix(soft[i], strong[i], blur * 2f - 1f)
+        }
+    }
+
+    /** A warm light that circles the scene: lit where the surface faces it, in shadow where it turns away. */
+    private fun light(input: AnimationInput, cx: Float, cy: Float): IntArray {
+        val normals = input.normals!!
+        val lx = 0.75f * cx
+        val ly = 0.75f * cy
+        val lz = 0.65f
+        val length = sqrt(lx * lx + ly * ly + lz * lz)
+        return IntArray(input.size * input.size) { i ->
+            val facing = (normals[i * 3] * lx + normals[i * 3 + 1] * ly + normals[i * 3 + 2] * lz) / length
+            val shade = 0.42f + 0.78f * max(0f, facing)
+            val p = input.photo[i]
+            fun byte(v: Float) = (v.coerceIn(0f, 255f)).toInt()
+            (0xFF shl 24) or (byte((p shr 16 and 255) * shade * 1.06f) shl 16) or
+                (byte((p shr 8 and 255) * shade) shl 8) or byte((p and 255) * shade * 0.90f)
+        }
+    }
+
+    /** Normals of a nearness field (x right, y down on the screen, z toward the viewer), three per pixel. */
+    private fun surfaceNormals(near: FloatArray, size: Int): FloatArray {
+        val gain = size * 0.9f
+        val out = FloatArray(size * size * 3)
+        for (y in 0 until size) for (x in 0 until size) {
+            val left = near[y * size + max(0, x - 1)]
+            val right = near[y * size + min(size - 1, x + 1)]
+            val up = near[max(0, y - 1) * size + x]
+            val down = near[min(size - 1, y + 1) * size + x]
+            val nx = -(right - left) * 0.5f * gain
+            val ny = -(down - up) * 0.5f * gain
+            val length = sqrt(nx * nx + ny * ny + 1f)
+            val i = (y * size + x) * 3
+            out[i] = nx / length
+            out[i + 1] = ny / length
+            out[i + 2] = 1f / length
+        }
+        return out
+    }
+
+    private fun bilinear(pixels: IntArray, size: Int, fx: Float, fy: Float): Int {
+        val x = fx.coerceIn(0f, size - 1f)
+        val y = fy.coerceIn(0f, size - 1f)
+        val x0 = x.toInt()
+        val y0 = y.toInt()
+        val x1 = min(x0 + 1, size - 1)
+        val y1 = min(y0 + 1, size - 1)
+        val ax = x - x0
+        val ay = y - y0
+        return mix(mix(pixels[y0 * size + x0], pixels[y0 * size + x1], ax), mix(pixels[y1 * size + x0], pixels[y1 * size + x1], ax), ay)
+    }
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun channel(shift: Int): Int {
+            val va = a shr shift and 255
+            val vb = b shr shift and 255
+            return (va + (vb - va) * t + 0.5f).toInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    /** Separable box blur of a single-channel field. */
+    private fun boxBlur(field: FloatArray, size: Int, radius: Int): FloatArray {
+        val window = (2 * radius + 1).toFloat()
+        val across = FloatArray(field.size)
+        for (y in 0 until size) {
+            var sum = 0f
+            for (x in -radius..radius) sum += field[y * size + x.coerceIn(0, size - 1)]
+            for (x in 0 until size) {
+                across[y * size + x] = sum / window
+                sum += field[y * size + min(size - 1, x + radius + 1)] - field[y * size + max(0, x - radius)]
+            }
+        }
+        val out = FloatArray(field.size)
+        for (x in 0 until size) {
+            var sum = 0f
+            for (y in -radius..radius) sum += across[y.coerceIn(0, size - 1) * size + x]
+            for (y in 0 until size) {
+                out[y * size + x] = sum / window
+                sum += across[min(size - 1, y + radius + 1) * size + x] - across[max(0, y - radius) * size + x]
+            }
+        }
+        return out
+    }
+
+    /** The same box blur on each channel of ARGB pixels. */
+    private fun boxBlurArgb(pixels: IntArray, size: Int, radius: Int): IntArray {
+        val channels = Array(3) { c -> FloatArray(pixels.size) { i -> (pixels[i] shr (16 - 8 * c) and 255).toFloat() } }
+        val blurred = Array(3) { c -> boxBlur(channels[c], size, radius) }
+        return IntArray(pixels.size) { i ->
+            fun byte(c: Int) = (blurred[c][i] + 0.5f).toInt().coerceIn(0, 255)
+            (0xFF shl 24) or (byte(0) shl 16) or (byte(1) shl 8) or byte(2)
+        }
     }
 
     /**

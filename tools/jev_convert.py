@@ -3,6 +3,8 @@ gravar os arquivos originais em disco).
 
   jev-heads.gguf  gen.* + head.* (de jeveration.pt), dec.* (de decoder512.pt), clip.* (texto do CLIP), codebook (TA-TiTok)
   jev-lora.gguf   LoRA rank 256 do backbone Qwen3.5-4B, formato de adaptador do llama.cpp, cabeças V reordenadas
+  jev-source.gguf ramo da imagem de origem do decodificador (edição), com --source-pt
+  jev-dense.gguf  cabeças densas (profundidade, normais, segmentação) e as 432 consultas espaciais, com --dense-pt
 
 Uso:
   python tools/jev_convert.py --pt <jeveration.pt> --decoder-pt <decoder512.pt> --codebook <tatitok model.safetensors>
@@ -233,8 +235,49 @@ def convert_source(src, out_dir, say):
     say(f"{out}: {len(cond)} tensores, {os.path.getsize(out) / 1e6:.1f} MB ({n_gates} comportas)")
 
 
+NYU13 = ("bed", "books", "ceiling", "chair", "floor", "furniture", "objects", "picture", "sofa", "table", "tv", "wall", "window")
+DENSE_TASKS = (("seg", len(NYU13)), ("depth", 1), ("normal", 3))
+
+
+def convert_dense(src, out_dir, say):
+    """jev-dense.gguf: as três cabeças densas do jeveration.pt (segmentação NYU13, profundidade em log-metros, normais), as 432
+    consultas espaciais (grade 18x24) e a projeção dos tokens visuais nelas, ~20 M de parâmetros. O conversor principal não as
+    levava. Por faixa, só a região delas é lida (~80 MB dos 4 GB): dense_queries no começo do arquivo e o resto contíguo no fim."""
+    RemoteFile.AHEAD = 1
+    ck = TorchZip(src)
+    ema = ck.state("ema")
+
+    def T(n):
+        return ck.tensor(ema[n])
+
+    queries = T("dense_queries")
+    gh, gw, sub, cell = 18, 24, 8, 32
+    assert queries.shape == (gh * gw, 2560), queries.shape
+    out = os.path.join(out_dir, "jev-dense.gguf")
+    w = JevWriter(out, dtype="f16")
+    w.kv_int("jev.dense.grid_h", gh)
+    w.kv_int("jev.dense.grid_w", gw)
+    w.kv_int("jev.dense.sub", sub)
+    w.kv_int("jev.dense.input_h", gh * cell)
+    w.kv_int("jev.dense.input_w", gw * cell)
+    w.kv_strs("jev.dense.seg_classes", NYU13)
+    w.put("dense.queries", queries, "f32")
+    w.put("dense.q_vis.weight", T("dense_q_vis.weight"))
+    w.put("dense.q_vis.bias", T("dense_q_vis.bias"))
+    for task, ch in DENSE_TASKS:
+        w0, w2 = T(f"dense_heads.{task}.0.weight"), T(f"dense_heads.{task}.2.weight")
+        assert w2.shape == (4 * sub * sub * ch, w0.shape[0]), (task, w2.shape)
+        w.put(f"dense.{task}.0.weight", w0)
+        w.put(f"dense.{task}.0.bias", T(f"dense_heads.{task}.0.bias"))
+        w.put(f"dense.{task}.2.weight", w2)
+        w.put(f"dense.{task}.2.bias", T(f"dense_heads.{task}.2.bias"))
+    w.close()
+    say(f"{out}: {w.n} tensores, {os.path.getsize(out) / 1e6:.1f} MB (grade {gh}x{gw}, janelas {2 * sub}x{2 * sub})")
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--dense-pt", help="jeveration.pt: grava jev-dense.gguf (profundidade, normais, segmentação); sozinho, converte só isso")
     ap.add_argument("--pt")
     ap.add_argument("--decoder-pt")
     ap.add_argument("--codebook")
@@ -251,12 +294,14 @@ def main():
     def say(msg):
         print(f"[{time.time() - t0:6.0f} s] {msg}", flush=True)
 
+    if a.dense_pt:
+        convert_dense(a.dense_pt, a.out_dir, say)
     if a.source_pt:
         convert_source(a.source_pt, a.out_dir, say)
-        if not a.pt:
-            return
+    if (a.dense_pt or a.source_pt) and not a.pt:
+        return
     if not (a.pt and a.decoder_pt and a.codebook and a.clip):
-        ap.error("--pt, --decoder-pt, --codebook e --clip são obrigatórios (ou só --source-pt)")
+        ap.error("--pt, --decoder-pt, --codebook e --clip são obrigatórios (ou só --source-pt e/ou --dense-pt)")
 
     ck = TorchZip(a.pt)
     ema = ck.state("ema")

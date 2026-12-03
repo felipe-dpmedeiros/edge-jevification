@@ -249,6 +249,7 @@ class GenerationController extends ChangeNotifier {
     String? photoMode,
     double strength = 0.65,
     String? jevTask,
+    String? runLabel,
   }) async {
     if (isRunning) return null;
     final trimmed = prompt.trim();
@@ -272,7 +273,17 @@ class GenerationController extends ChangeNotifier {
     memoryFreeMb = _memoryBaselineMb;
     memoryFloorMb = _memoryBaselineMb;
     _startedAt = DateTime.now();
-    _beginRun(trimmed.isEmpty ? 'Editando a foto' : trimmed);
+    final animated = jevAnimatedTasks.contains(jevTask);
+    // A linha embaixo do título da run: o texto, ou o nome da tarefa quando o pedido não tem.
+    _beginRun(
+      runLabel ??
+          (animated
+              ? 'Animando a foto'
+              : trimmed.isEmpty
+              ? 'Editando a foto'
+              : trimmed),
+      task: jevTask,
+    );
     notifyListeners();
     try {
       // A permissão de notificação não é pedida aqui. O diálogo do sistema tira o app da frente, o
@@ -294,8 +305,8 @@ class GenerationController extends ChangeNotifier {
       );
       final image = GeneratedImage(
         source: ImageSourceRef.file(result.path),
-        // sem texto (edição do Jeveration), o host devolve o nome da tarefa
-        prompt: trimmed.isEmpty ? (result.prompt ?? '') : trimmed,
+        // sem texto (edição do Jeveration) ou num GIF, o host devolve o nome da tarefa
+        prompt: trimmed.isEmpty || animated ? (result.prompt ?? '') : trimmed,
         result: result,
         photoMode: source == null && sources.isEmpty
             ? null
@@ -341,7 +352,7 @@ class GenerationController extends ChangeNotifier {
   /// Abre a sessão da geração e passa a ouvir os eventos do host. Com eles a tela não precisa
   /// consultar o estado, o que reconstruía a tela Criar inteira a cada segundo (ver
   /// [pollInterval]). Se nenhum evento chegar (host sem o canal, testes), a consulta volta a valer.
-  void _beginRun(String prompt) {
+  void _beginRun(String prompt, {String? task}) {
     final session = RunSession(
       prompt: prompt,
       modelId: settings.modelId,
@@ -350,6 +361,8 @@ class GenerationController extends ChangeNotifier {
       height: settings.height,
       // A tela de run escolhe o palco pela família; o evento de início do host confirma.
       family: engineStatus?.family ?? '',
+      // Um efeito animado muda as palavras do palco desde o começo (ler a foto, animar).
+      task: task,
       // As passadas do modo escolhido ("Refinado" tem duas): a trilha reserva uma marca para os
       // códigos de cada uma desde o começo.
       passes: settings.steps,

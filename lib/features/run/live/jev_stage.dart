@@ -10,6 +10,7 @@ import '../../../core/engine/run_session.dart';
 import '../../../design/motion/lumen_motion.dart';
 import '../../../design/motion/spring_value.dart';
 import '../../../theme/app_theme.dart';
+import 'jev_words.dart';
 import 'run_format.dart';
 
 /// Transições por evento do Jeveration. Curvas de duração fixa, e não molas: uma mola "de 250 ms"
@@ -37,6 +38,10 @@ const _paintColor = LumenColors.amber;
 /// manda o mosaico das camadas na primeira, então o palco fica nos códigos da primeira escolha e
 /// diz que o modelo está revendo) e a cabeça decide outra vez a metade de que tinha menos
 /// certeza. A trilha guarda as duas escolhas, lado a lado.
+///
+/// Num efeito animado (Foto 3D, Foco, Luz) o mosaico são as 432 consultas densas (24 × 18, uma
+/// por pedaço da foto), a cabeça lê a profundidade (ou o relevo) de cada pedaço e os quadros são
+/// os do GIF, que no fim anima no lugar da imagem. As palavras vêm de [JevWords].
 ///
 /// Nada se move entre um evento e outro (a regra medida: um indicador girando custava 16-19% da
 /// geração). Cada evento dispara uma transição de até 250 ms. Arrastar o dedo pela trilha revê
@@ -318,7 +323,8 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
           _Waiting(session: session)
         else if (session.jevConvert != null && moment == null)
           _Converting(event: session.jevConvert!)
-        else
+        // Outro efeito na mesma foto chega aos quadros sem leitura nova: não há o que pôr no canto.
+        else if (moment is! JevFrameMoment || session.jevCodes != null)
           _mosaicLayer(
             grid,
             mode,
@@ -344,8 +350,9 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
     bool revised = false,
   }) {
     const pad = LumenSpace.x3;
-    final columns = grid?.width ?? 16;
-    final rows = grid?.height ?? 8;
+    final words = JevWords(_session);
+    final columns = grid?.width ?? words.columns;
+    final rows = grid?.height ?? words.rows;
     final aspect = columns / rows;
     final centerWidth = side - pad * 2;
     final centerHeight = centerWidth / aspect;
@@ -364,18 +371,14 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
       dockHeight,
     );
     final caption = switch (mode) {
-      JevMosaicMode.activity =>
-        'Os 128 tokens de decisão, em 16 × 8. Cor: o estado oculto de cada um em 3 componentes '
-            'principais. Contorno aceso: o quanto mudou nesta camada.',
+      JevMosaicMode.activity => words.layersCaption,
       JevMosaicMode.confidence when revising =>
         'Revisão: o modelo mantém a metade dos códigos de que tinha mais certeza, pensa de novo '
             'e decide a outra metade outra vez.',
       JevMosaicMode.confidence when revised =>
         'Os 128 códigos depois da revisão. Brilho: a confiança em cada um.',
-      JevMosaicMode.confidence =>
-        'Os 128 códigos que a cabeça escolheu no codebook. Brilho: a confiança em cada um.',
-      JevMosaicMode.placeholder =>
-        'O prompt entra no modelo junto com 128 tokens de decisão, ainda todos iguais.',
+      JevMosaicMode.confidence => words.codesCaption,
+      JevMosaicMode.placeholder => words.waitingCaption,
     };
     return AnimatedBuilder(
       animation: Listenable.merge([_dock, _finalFade]),
@@ -424,6 +427,8 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
                       child: JevMosaicView(
                         grid: grid,
                         mode: mode,
+                        columns: columns,
+                        rows: rows,
                         animate:
                             live &&
                             !_reduce &&
@@ -445,6 +450,7 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
     final headDone = session.jevStage(JevStageId.head).done;
     // No "Refinado", entre a primeira escolha e a revisão o backbone pensa de novo.
     final revising = live && session.jevRevising;
+    final words = JevWords(session);
     final left = switch (moment) {
       JevLayerMoment(:final snapshot) =>
         '${live ? 'PENSANDO · ' : ''}camada ${snapshot.layer}/${session.jevBackboneLayers}'
@@ -452,15 +458,21 @@ class _JevStageState extends State<JevStage> with TickerProviderStateMixin {
       JevCodesMoment() when revising => 'REVENDO · ${session.jevPass}ª PASSADA',
       JevCodesMoment(:final grid, :final pass) =>
         live && !headDone
-            ? 'DECIDINDO · 128 CÓDIGOS'
-            : '${jevCodesName(session, pass)} · CONFIANÇA ${(grid.meanValue * 100).round()}%',
+            ? words.deciding
+            : words.decided(grid, name: jevCodesName(session, pass)),
       JevFrameMoment(:final snapshot) =>
         live && done
-            ? 'IMAGEM · ${session.width}×${session.height}'
-            : '${live ? 'PINTANDO · ' : ''}camada ${snapshot.layer}/${session.jevDecoderLayers}'
-                  .toUpperCase(),
+            ? words.finished(
+                session.result?.width ?? session.width,
+                session.result?.height ?? session.height,
+              )
+            : words.frameTag(
+                snapshot.layer,
+                session.jevDecoderLayers,
+                live: live,
+              ),
       null => switch (session.jevCurrentStage) {
-        JevStageId.text => 'LENDO O PROMPT',
+        JevStageId.text => words.readingTag,
         _ => null,
       },
     };
@@ -497,20 +509,26 @@ String jevCodesName(RunSession session, int pass) =>
 /// Como o mosaico lê os valores de cada célula: mudança (camadas), confiança (códigos) ou nada.
 enum JevMosaicMode { activity, confidence, placeholder }
 
-/// O mosaico 16 × 8. Cada evento novo dispara uma transição curta (até 240 ms) do mosaico
-/// anterior para o novo: cores e contornos no backbone; nos códigos, as células encaixam no lugar
-/// em onda da esquerda para a direita. Parado entre um evento e outro.
+/// O mosaico 16 × 8 (24 × 18 num efeito animado). Cada evento novo dispara uma transição curta
+/// (até 240 ms) do mosaico anterior para o novo: cores e contornos no backbone; nos códigos, as
+/// células encaixam no lugar em onda da esquerda para a direita. Parado entre um evento e outro.
 class JevMosaicView extends StatefulWidget {
   const JevMosaicView({
     super.key,
     required this.grid,
     this.mode = JevMosaicMode.activity,
     this.animate = true,
+    this.columns = 16,
+    this.rows = 8,
   });
 
   final JevGrid? grid;
   final JevMosaicMode mode;
   final bool animate;
+
+  /// A grade enquanto não há [grid]: a do primeiro evento que vai chegar.
+  final int columns;
+  final int rows;
 
   @override
   State<JevMosaicView> createState() => _JevMosaicViewState();
@@ -566,6 +584,8 @@ class _JevMosaicViewState extends State<JevMosaicView>
       from: _from,
       fromMode: _fromMode,
       t: _t,
+      emptyColumns: widget.columns,
+      emptyRows: widget.rows,
     ),
   );
 }
@@ -577,6 +597,8 @@ class _MosaicPainter extends CustomPainter {
     required this.from,
     required this.fromMode,
     required this.t,
+    this.emptyColumns = 16,
+    this.emptyRows = 8,
   }) : super(repaint: t);
 
   final JevGrid? grid;
@@ -584,13 +606,15 @@ class _MosaicPainter extends CustomPainter {
   final JevGrid? from;
   final JevMosaicMode fromMode;
   final Animation<double> t;
+  final int emptyColumns;
+  final int emptyRows;
 
   static const _placeholder = LumenColors.raised;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final columns = grid?.width ?? 16;
-    final rows = grid?.height ?? 8;
+    final columns = grid?.width ?? emptyColumns;
+    final rows = grid?.height ?? emptyRows;
     if (size.isEmpty || columns <= 0 || rows <= 0) return;
     final cellW = size.width / columns;
     final cellH = size.height / rows;
@@ -679,7 +703,9 @@ class _MosaicPainter extends CustomPainter {
   bool shouldRepaint(_MosaicPainter oldDelegate) =>
       !identical(oldDelegate.grid, grid) ||
       !identical(oldDelegate.from, from) ||
-      oldDelegate.mode != mode;
+      oldDelegate.mode != mode ||
+      oldDelegate.emptyColumns != emptyColumns ||
+      oldDelegate.emptyRows != emptyRows;
 }
 
 /// A trilha da passada: 32 marcas do backbone, uma dos códigos (duas no "Refinado": a primeira
@@ -781,6 +807,7 @@ class _JevLayerRailState extends State<JevLayerRail>
     final viewing = widget.position.value;
     final text = Theme.of(context).textTheme;
     final label = _status(session, viewing);
+    final words = JevWords(session);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -833,7 +860,7 @@ class _JevLayerRailState extends State<JevLayerRail>
                         ),
                         Positioned(
                           left: layout.decodeLeft,
-                          child: _SegmentLabel('PINTAR', _paintColor),
+                          child: _SegmentLabel(words.paintSegment, _paintColor),
                         ),
                       ],
                     ),
@@ -891,16 +918,20 @@ class _JevLayerRailState extends State<JevLayerRail>
   }
 
   static String _status(RunSession session, int? viewing) {
+    final words = JevWords(session);
     if (viewing != null) {
       return switch (session.jevMomentAt(viewing)) {
         JevLayerMoment(:final snapshot) =>
           'revendo a camada ${snapshot.layer} de ${session.jevBackboneLayers}',
         JevCodesMoment(:final pass) =>
-          session.jevPasses < 2
-              ? 'revendo os códigos'
+          words.animated || session.jevPasses < 2
+              ? words.reviewingCodes
               : 'revendo a $passª escolha',
-        JevFrameMoment(:final index) =>
-          'revendo o quadro $index de ${session.jevFrameSlots}',
+        // No GIF, o número do quadro no laço inteiro (o motor manda um a cada décimo).
+        JevFrameMoment(:final index, :final snapshot) =>
+          words.animated
+              ? 'revendo o quadro ${snapshot.layer} de ${session.jevDecoderLayers}'
+              : 'revendo o quadro $index de ${session.jevFrameSlots}',
         null => '',
       };
     }
@@ -908,12 +939,15 @@ class _JevLayerRailState extends State<JevLayerRail>
       // Curto de propósito: divide a linha com a legenda das alturas, que não pode ser cortada
       // (a 384 dp cabem uns 23 caracteres aqui). No "Refinado" as passadas entram no lugar das
       // camadas, que a trilha já mostra.
+      final frames = words.animated
+          ? session.jevDecoderLayers
+          : session.jevFrames.length;
       return session.status == RunStatus.done
           ? [
               session.jevCodesByPass.length > 1
                   ? '${session.jevCodesByPass.length} passadas'
-                  : '${session.jevBackboneLayers} camadas',
-              '${session.jevFrames.length} quadros',
+                  : words.layersDone(session.jevBackboneLayers),
+              '$frames quadros',
             ].join(' · ')
           : '${session.jevLayers.length} de ${session.jevBackboneLayers} camadas';
     }
@@ -926,10 +960,14 @@ class _JevLayerRailState extends State<JevLayerRail>
     }
     return switch (session.jevCurrentStage) {
       null => 'aguardando o modelo',
-      JevStageId.text => 'lendo o prompt',
+      JevStageId.text => words.readingStatus,
       JevStageId.backbone =>
         'camada ${session.jevLayers.length} de ${session.jevBackboneLayers}',
-      JevStageId.head => 'escolhendo os códigos',
+      JevStageId.head => words.decidingStatus,
+      JevStageId.decode when words.animated =>
+        session.jevFrames.isEmpty
+            ? 'animando'
+            : 'quadro ${session.jevFrames.last.layer} de ${session.jevDecoderLayers}',
       JevStageId.decode =>
         'quadro ${session.jevFrames.length} de ${session.jevFrameSlots}',
     };
@@ -937,22 +975,23 @@ class _JevLayerRailState extends State<JevLayerRail>
 
   /// O que a marca sob o dedo diz, ou a legenda das alturas.
   static String _legend(RunSession session, int? viewing) {
+    final words = JevWords(session);
     if (viewing != null) {
       return switch (session.jevMomentAt(viewing)) {
         JevLayerMoment(:final snapshot) =>
           '${formatSeconds(snapshot.seconds * 1000)} · mudou ${(snapshot.grid.meanValue * 100).round()}%',
         JevCodesMoment(:final grid, :final pass) => [
-          'confiança média ${(grid.meanValue * 100).round()}%',
+          words.codesLegend(grid),
           // A revisão: quantos dos códigos da primeira escolha ela trocou.
           if (session.jevChangedIn(pass) case final int changed)
             'trocou $changed de ${grid.cells}',
         ].join(' · '),
         JevFrameMoment(:final snapshot) =>
-          '${formatSeconds(snapshot.seconds * 1000)} · camada ${snapshot.layer} do decodificador',
+          '${formatSeconds(snapshot.seconds * 1000)} · ${words.frameLegend(snapshot.layer, session.jevDecoderLayers)}',
         null => '',
       };
     }
-    return 'altura: mudança · confiança · detalhe';
+    return words.heightLegend;
   }
 }
 
@@ -1129,8 +1168,9 @@ class _JevRailPainter extends CustomPainter {
   bool shouldRepaint(_JevRailPainter oldDelegate) => true;
 }
 
-/// A linha de etapas da passada: Carregar › Texto › Pensar › Decidir › Pintar › Salvar, com os
-/// segundos que o motor mediu em cada uma. Pronta, vira a barra empilhada com a legenda.
+/// A linha de etapas da passada: Carregar › Texto › Pensar › Decidir › Pintar › Salvar (num
+/// efeito animado, Foto no lugar de Texto e Animar no de Pintar), com os segundos que o motor
+/// mediu em cada uma. Pronta, vira a barra empilhada com a legenda.
 class JevStageTimeline extends StatelessWidget {
   const JevStageTimeline({super.key, required this.session});
 
@@ -1172,6 +1212,7 @@ class JevStageTimeline extends StatelessWidget {
     final load = session.stage(RunStageId.load);
     final save = session.stage(RunStageId.save);
     final current = session.jevCurrentStage;
+    final words = JevWords(session);
     _Part jev(JevStageId id, String label, Color color) {
       final span = session.jevStage(id);
       final seconds = span.seconds;
@@ -1196,10 +1237,10 @@ class JevStageTimeline extends StatelessWidget {
         done: load.done || current != null,
         active: current == null && session.isRunning,
       ),
-      jev(JevStageId.text, 'Texto', LumenColors.cyan),
+      jev(JevStageId.text, words.textStage, LumenColors.cyan),
       jev(JevStageId.backbone, 'Pensar', _thinkColor),
       jev(JevStageId.head, 'Decidir', _decideColor),
-      jev(JevStageId.decode, 'Pintar', _paintColor),
+      jev(JevStageId.decode, words.paintStage, _paintColor),
       _Part(
         'Salvar',
         LumenColors.muted,
@@ -1406,6 +1447,9 @@ class JevReadings extends StatelessWidget {
         : [
             for (final grid in byPass) '${(grid.meanValue * 100).round()}%',
           ].join(' → ');
+    // Num efeito animado não há confiança (a leitura densa é contínua): no lugar dela, as
+    // consultas ao vivo e os quadros do GIF no fim.
+    final words = JevWords(session);
     if (session.status == RunStatus.done) {
       // Os mesmos números da legenda das etapas logo acima: pensar é o backbone, sem a cabeça.
       final think = session.jevStage(JevStageId.backbone).seconds;
@@ -1420,8 +1464,11 @@ class JevReadings extends StatelessWidget {
               : formatSeconds(session.result!.elapsedMs),
         ),
         ('pensar', think == null ? '—' : formatSeconds(think * 1000)),
-        ('pintar', paint == null ? '—' : formatSeconds(paint * 1000)),
-        ('confiança', confidence),
+        (words.paintReading, paint == null ? '—' : formatSeconds(paint * 1000)),
+        if (words.animated)
+          ('quadros', '${session.jevDecoderLayers}')
+        else
+          ('confiança', confidence),
         (
           'pico de CPU',
           cpuTotal > 0
@@ -1451,8 +1498,14 @@ class JevReadings extends StatelessWidget {
               ? '—'
               : '${(lastLayer.grid.meanValue * 100).round()}%',
         ),
-      ('confiança', confidence),
-      ('pintura', '${session.jevFrames.length}/${session.jevFrameSlots}'),
+      if (words.animated)
+        ('consultas', '${words.columns * words.rows}')
+      else
+        ('confiança', confidence),
+      (
+        words.framesLabel,
+        '${session.jevFrames.length}/${session.jevFrameSlots}',
+      ),
       (
         'CPU',
         cpuTotal > 0 ? '${formatDecimal(telemetry!.cpuCores)}/$cpuTotal' : '—',
@@ -1588,7 +1641,7 @@ class _Waiting extends StatelessWidget {
               session.jevPasses > 1
                   ? 'Duas passadas: 32 camadas pensam, a cabeça escolhe 128 códigos, o modelo '
                         'revê os de menor confiança, 24 camadas pintam.'
-                  : 'Uma passada só: 32 camadas pensam, a cabeça escolhe 128 códigos, 24 camadas pintam.',
+                  : JevWords(session).outline,
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(color: LumenColors.faint),
             ),

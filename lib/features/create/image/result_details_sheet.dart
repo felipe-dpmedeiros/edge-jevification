@@ -10,7 +10,8 @@ import '../../../widgets/studio_widgets.dart';
 
 /// Os detalhes de uma imagem: o texto de fato usado, semente, modelo, tamanho, passos e o tempo de
 /// cada etapa, com "Copiar tempos" e, enquanto a sessão da geração existir, "Rever o processo".
-/// Serve ao resultado de Criar e ao visualizador da Galeria.
+/// Serve ao resultado de Criar e ao visualizador da Galeria. Num GIF não há semente nem passos a
+/// mostrar: no lugar, o formato.
 Future<void> showResultDetails(
   BuildContext context, {
   required NativeImageResult result,
@@ -59,9 +60,12 @@ Future<void> showResultDetails(
             if (recipeLabel != null) recipeLabel,
           ].join(' · '),
         ),
-        if (result.seed != null) fact('Semente', '${result.seed}'),
+        if (result.seed != null && !result.isAnimated)
+          fact('Semente', '${result.seed}'),
         fact('Tamanho', '${result.width} × ${result.height} px'),
-        if (result.steps != null) fact('Passadas', '${result.steps}'),
+        if (result.isAnimated) fact('Formato', 'GIF em laço'),
+        if (result.steps != null && !result.isAnimated)
+          fact('Passadas', '${result.steps}'),
         fact('Tempo total', formatDuration(result.elapsedMs)),
         if (timings != null) fact('Por etapa', timings),
         fact('Onde rodou', result.backend),
@@ -102,7 +106,7 @@ Future<void> showResultDetails(
                 icon: const Icon(Icons.replay_rounded, size: 18),
                 label: const Text('Rever o processo'),
               ),
-            if (onUseSeed != null && result.seed != null)
+            if (onUseSeed != null && result.seed != null && !result.isAnimated)
               OutlinedButton.icon(
                 onPressed: () {
                   onUseSeed();

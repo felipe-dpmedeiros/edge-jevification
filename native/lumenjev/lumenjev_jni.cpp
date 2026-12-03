@@ -193,10 +193,45 @@ Java_io_github_felipedpmedeiros_edgejevification_engine_LumenJevNative_nativeGen
         jev::Timings tm;
         std::string err;
         const std::string task = kv_str(kv, "task");
+        std::string dense_gguf = kv_str(kv, "dense_gguf");
+        if (dense_gguf.empty() && !h->derived.empty()) dense_gguf = h->derived + "/jev-dense.gguf";
+        const std::string mmproj = kv_str(kv, "mmproj_path");
+        if (task == "gif3d" || task == "giffocus" || task == "giflight") {
+            // GIF animado a partir dos mapas densos que o modelo decide para a foto (qualquer tamanho): profundidade para a
+            // Foto 3D e o Foco, normais para a Luz. Carrega jev-dense.gguf e a torre de visão na primeira vez.
+            if (access(dense_gguf.c_str(), R_OK) != 0) {
+                err = "JEV_DENSE_MISSING: não achei " + dense_gguf + " (baixe de novo o complemento de editar fotos)";
+                set_error(err);
+                return env->NewStringUTF(err.c_str());
+            }
+            if (!h->pipe.ensure_dense(mmproj, dense_gguf, err)) { set_error(err); return env->NewStringUTF(err.c_str()); }
+            const std::string src_path = kv_str(kv, "source_path");
+            int w = 0, hh = 0, c = 0;
+            unsigned char * px = src_path.empty() ? nullptr : stbi_load(src_path.c_str(), &w, &hh, &c, 3);
+            if (!px) { err = "não li a foto de origem " + src_path; set_error(err); return env->NewStringUTF(err.c_str()); }
+            std::vector<uint8_t> photo(px, px + (size_t) w * hh * 3);
+            stbi_image_free(px);
+            jev::JevAnimRequest r;
+            r.effect = task;
+            r.rgb = photo.data();
+            r.w = w;
+            r.h = hh;
+            r.frames = std::max(8, kv_int(kv, "frames", 60));
+            r.delay_cs = std::max(2, kv_int(kv, "delay_cs", 4));
+            std::vector<uint8_t> gif;
+            if (!h->pipe.animate(r, ev, gif, &tm, err)) { set_error(err); return env->NewStringUTF(err.c_str()); }
+            FILE * f = fopen(out_path.c_str(), "wb");
+            const bool written = f && fwrite(gif.data(), 1, gif.size(), f) == gif.size();
+            if (f) fclose(f);
+            if (!written) return env->NewStringUTF(("não consegui gravar " + out_path).c_str());
+            LOGI("GIF %s em %.2f s (visão %.2f, backbone %.2f, cabeça %.2f, animação %.2f), %zu bytes", task.c_str(), tm.total, tm.vision,
+                 tm.backbone, tm.head, tm.decode, gif.size());
+            return env->NewStringUTF("");
+        }
         if (!task.empty()) {
             // Edição: a foto já vem quadrada (512x512, recorte central) do app; a torre de visão e o ramo de origem
             // carregam na primeira edição.
-            std::string mmproj = kv_str(kv, "mmproj_path"), source_gguf = kv_str(kv, "source_gguf");
+            std::string source_gguf = kv_str(kv, "source_gguf");
             if (source_gguf.empty() && !h->derived.empty()) source_gguf = h->derived + "/jev-source.gguf";
             if (!source_gguf.empty() && access(source_gguf.c_str(), R_OK) != 0) {
                 err = "JEV_SOURCE_MISSING: não achei " + source_gguf + " (a conversão no aparelho ainda não existe)";
@@ -204,6 +239,12 @@ Java_io_github_felipedpmedeiros_edgejevification_engine_LumenJevNative_nativeGen
                 return env->NewStringUTF(err.c_str());
             }
             if (!h->pipe.ensure_edit(mmproj, source_gguf, err)) { set_error(err); return env->NewStringUTF(err.c_str()); }
+            // Profundidade -> imagem aceita uma foto comum: o motor decide a profundidade dela antes (precisa de jev-dense.gguf;
+            // sem ele, só um mapa de profundidade em cinza funciona e o pipeline explica o erro).
+            if (task == "depth" && access(dense_gguf.c_str(), R_OK) == 0 && !h->pipe.ensure_dense(mmproj, dense_gguf, err)) {
+                set_error(err);
+                return env->NewStringUTF(err.c_str());
+            }
             const std::string src_path = kv_str(kv, "source_path");
             int w = 0, hh = 0, c = 0;
             unsigned char * px = src_path.empty() ? nullptr : stbi_load(src_path.c_str(), &w, &hh, &c, 3);

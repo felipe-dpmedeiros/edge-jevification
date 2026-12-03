@@ -193,6 +193,7 @@ internal object CatalogV2 {
         ArtifactKind.LORA -> "Adaptador LoRA"
         ArtifactKind.CHECKPOINT -> "Cabeça e decodificador"
         ArtifactKind.DECODER_SOURCE -> "Ramo da foto (edição)"
+        ArtifactKind.DENSE_HEADS -> "Profundidade e normais (GIFs)"
     }
 
     /** Usado pelo teste: o pacote que uma escolha resolve, ou nulo. */

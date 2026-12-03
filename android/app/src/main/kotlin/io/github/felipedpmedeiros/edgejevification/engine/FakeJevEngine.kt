@@ -1,6 +1,7 @@
 package io.github.felipedpmedeiros.edgejevification.engine
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.SystemClock
 import java.io.File
 import java.io.FileOutputStream
@@ -14,8 +15,19 @@ import java.io.FileOutputStream
  * ~190 ms apart, head ~0.6 s, a frame every second decoder layer (12 of 24) ~330 ms apart. With `rounds` above 1
  * ("Refinado") each extra pass is ~5 s of backbone without layer mosaics and the head choosing again. A debug file
  * `files/jev-fake-pace` holding a number stretches it (2 = twice as slow), for screenshots.
+ *
+ * The animated effects (gif3d, giffocus, giflight) follow the engine's dense path: the photo, 32 backbone layers of the
+ * 24 × 18 queries, the head's depth (or normals), then the frames of the loop, about one in ten sent to the run screen at
+ * 512 × 512, and a real looping GIF of the photo ([GifEncoder]).
+ * Like the engine, it keeps what it read of the last photo: another effect on it skips the reading, and the backbone
+ * and the head too when that effect's map (depth for Foto 3D and Foco, normals for Luz) was already decided.
  */
 internal class FakeJevEngine(private val filesDir: File) {
+    companion object {
+        /** The photo last read (a hash of its pixels) and the maps decided for it, `true` for the normals. */
+        @Volatile private var dense: Pair<Int, Set<Boolean>> = 0 to emptySet()
+    }
+
     @Volatile private var cancelled = false
 
     fun cancel() {
@@ -56,6 +68,9 @@ internal class FakeJevEngine(private val filesDir: File) {
                 runCatching { derivedDir.mkdirs(); marker.writeText("1") }
             }
         }
+
+        val task = params["task"]?.takeIf { it.isNotBlank() }
+        if (JevTasks.isAnimated(task)) return animate(task!!, params, out, seed, listener, { seconds() }, { ms -> wait(ms) })
 
         val synth = JevSynth(seed)
         listener.onStage("text", "begin", seconds())
@@ -111,6 +126,91 @@ internal class FakeJevEngine(private val filesDir: File) {
             "falha ao gravar o PNG: ${error.message}"
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /** An animated effect, like the engine's dense path: the same stages, a 24 × 18 grid, the GIF's frames. */
+    private fun animate(
+        effect: String,
+        params: Map<String, String>,
+        out: String,
+        seed: Long,
+        listener: JevListener,
+        seconds: () -> Float,
+        wait: (Long) -> Boolean,
+    ): String {
+        // Same contract as the engine: the dense heads are a file of the photo-edit add-on.
+        if (params["dense_gguf"].isNullOrBlank()) return "JEV_DENSE_MISSING: dense_gguf ausente (simulação)"
+        val size = JevSynth.IMAGE_SIZE
+        val synth = JevSynth(seed)
+        val normals = effect == "giflight"
+
+        listener.onStage("text", "begin", seconds())
+        val photo = loadPhoto(params["source_path"], size) ?: synth.picture(size)
+        val key = photo.contentHashCode()
+        val (lastPhoto, decided) = dense
+        val samePhoto = lastPhoto == key
+        if (!wait(if (samePhoto) 40 else 300)) return "cancelado"
+        if (!samePhoto) dense = key to emptySet()
+        listener.onStage("text", "end", seconds())
+
+        val near = synth.nearness(photo, size)
+        val cells = synth.denseCells(near, size)
+        // The map already decided for this photo: no layers and no head in this pass, straight to the frames.
+        if (!samePhoto || normals !in decided) {
+            listener.onStage("backbone", "begin", seconds())
+            for (layer in 1..JevSynth.BACKBONE_LAYERS) {
+                if (!wait(190)) return "cancelado"
+                val (rgb, activity) = synth.denseLayer(layer, cells, normals)
+                listener.onLayer("backbone", layer, JevSynth.BACKBONE_LAYERS, seconds(), JevSynth.DENSE_COLUMNS, JevSynth.DENSE_ROWS, rgb, activity)
+            }
+            listener.onStage("backbone", "end", seconds())
+
+            listener.onStage("head", "begin", seconds())
+            if (!wait(500)) return "cancelado"
+            val (codes, confidence) = synth.denseCodes(cells, normals)
+            listener.onCodes(JevSynth.DENSE_COLUMNS, JevSynth.DENSE_ROWS, codes, confidence)
+            listener.onStage("head", "end", seconds())
+            dense = key to (dense.second + normals)
+        }
+
+        // Rendering and encoding: every frame of the loop goes into the GIF, about one in ten to the screen.
+        listener.onStage("decode", "begin", seconds())
+        val count = JevSynth.GIF_FRAMES
+        val shown = JevSynth.shownFrames(count).toSet()
+        val input = synth.animationInput(effect, photo, size, near)
+        val frames = ArrayList<IntArray>(count)
+        for (k in 0 until count) {
+            if (!wait(70)) return "cancelado"
+            val frame = synth.animationFrame(effect, input, k, count)
+            frames += frame
+            if (k in shown) listener.onFrame(k + 1, count, seconds(), size, size, rgb(frame))
+        }
+        val gif = try {
+            GifEncoder.encode(frames, size, size, JevSynth.GIF_DELAY_CS)
+        } catch (error: Throwable) {
+            return "falha ao codificar o GIF: ${error.message}"
+        }
+        if (cancelled) return "cancelado"
+        listener.onStage("decode", "end", seconds())
+        return try {
+            File(out).parentFile?.mkdirs()
+            File(out).writeBytes(gif)
+            ""
+        } catch (error: Throwable) {
+            "falha ao gravar o GIF: ${error.message}"
+        }
+    }
+
+    /** The photo the app cropped (512 × 512), as ARGB pixels; null when it cannot be read. */
+    private fun loadPhoto(path: String?, size: Int): IntArray? {
+        val decoded = path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() } ?: return null
+        val square = if (decoded.width == size && decoded.height == size) decoded else Bitmap.createScaledBitmap(decoded, size, size, true)
+        return try {
+            IntArray(size * size).also { square.getPixels(it, 0, size, 0, 0, size, size) }
+        } finally {
+            if (square !== decoded) square.recycle()
+            decoded.recycle()
         }
     }
 

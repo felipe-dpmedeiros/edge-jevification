@@ -103,6 +103,10 @@ jev_cli --backbone Qwen3.5-4B-Q4_K_M.gguf --heads jev-heads.gguf --lora jev-lora
 # a photo edit (the photo must be 512 x 512)
 jev_cli --backbone Qwen3.5-4B-Q4_K_M.gguf --heads jev-heads.gguf --lora jev-lora.gguf \
   --mmproj mmproj-Qwen3.5-4B-Q8_0.gguf --source jev-source.gguf --task ghibli --image photo.png -o ghibli.png
+
+# a looping GIF from the depth (gif3d, giffocus) or the normals (giflight) of a photo of any size
+jev_cli --backbone Qwen3.5-4B-Q4_K_M.gguf --heads jev-heads.gguf --lora jev-lora.gguf \
+  --mmproj mmproj-Qwen3.5-4B-Q8_0.gguf --dense-gguf jev-dense.gguf --image photo.jpg --anim gif3d -o photo3d.gif
 ```
 
 `jev_cli` without arguments lists the rest: sampling options, refinement rounds (`--rounds`), decoder previews
@@ -111,15 +115,15 @@ runs it there; it refuses to start with less than 5 GB of free memory.
 
 ## The weights
 
-The app downloads five files from Hugging Face, each at a pinned revision, and checks each one's SHA-256 (see
+The app downloads six files from Hugging Face, each at a pinned revision, and checks each one's SHA-256 (see
 `engine/ModelCatalog.kt`):
 
 - the backbone as published: `Qwen3.5-4B-Q4_K_M.gguf` (unsloth) and, for photo edits,
   `mmproj-Qwen3.5-4B-Q8_0.gguf` (ggml-org);
 - from [felipedpm/Jeveration-GGUF](https://huggingface.co/felipedpm/Jeveration-GGUF): `jev-heads.gguf`,
-  `jev-lora.gguf` and, for photo edits, `jev-source.gguf`.
+  `jev-lora.gguf` and, for photo edits and GIFs, `jev-source.gguf` and `jev-dense.gguf`.
 
-The last three are the official Jeveration weights converted for ggml; the model card of that repository credits
+The last four are the official Jeveration weights converted for ggml; the model card of that repository credits
 the original authors. To convert them yourself (Python 3.10+
 with numpy; the `gguf` package comes from the llama.cpp submodule): the converter reads the sources over HTTP
 range requests, so the original 5.7 GB are never written to disk, and it reads the PyTorch files with a
@@ -139,3 +143,13 @@ python tools/jev_convert.py \
 ```
 
 These are the options the release files were made with. Every input can also be a local file.
+
+`jev-dense.gguf` (the dense heads: depth, surface normals and segmentation, with the 432 spatial queries) comes from
+the same `jeveration.pt`. The main conversion leaves it out; `--dense-pt` writes it, reading only that part of the
+checkpoint (about 80 MB of range requests):
+
+```sh
+python tools/jev_convert.py \
+  --dense-pt https://huggingface.co/linlinlinlinsdada/Jeveration/resolve/main/jeveration.pt \
+  --out-dir models
+```

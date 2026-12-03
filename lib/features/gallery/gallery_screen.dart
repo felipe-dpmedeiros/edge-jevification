@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,7 +11,8 @@ import '../../widgets/studio_widgets.dart';
 import 'image_viewer.dart';
 
 /// A Galeria: imagens em grade com o título fora da miniatura. Tocar numa imagem abre o
-/// visualizador; segurar abre o menu curto. Tudo fica no aparelho.
+/// visualizador; segurar abre o menu curto. Tudo fica no aparelho. Os GIFs dos efeitos animados
+/// animam na grade, com a marca "GIF".
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({
     super.key,
@@ -21,9 +23,13 @@ class GalleryScreen extends StatefulWidget {
     required this.onUseAsReference,
     required this.onRefresh,
     required this.onCreate,
+    this.animate,
   });
 
   final List<GalleryItem> items;
+
+  /// Falso enquanto os GIFs da grade devem ficar parados (o motor gerando). Nulo: sempre animam.
+  final ValueListenable<bool>? animate;
 
   /// Abre o editor com esta imagem.
   final ValueChanged<GalleryItem> onEdit;
@@ -31,7 +37,7 @@ class GalleryScreen extends StatefulWidget {
   /// Criar com a mesma descrição e o mesmo modelo, outra semente.
   final ValueChanged<GalleryItem> onVariation;
 
-  /// Criar com a descrição, a semente e o modelo do sidecar.
+  /// Criar com a descrição, a semente e o modelo do sidecar; num GIF, o mesmo efeito em Editar.
   final ValueChanged<GalleryItem> onRecreate;
 
   /// Criar com esta imagem como foto de referência.
@@ -85,24 +91,27 @@ class _GalleryScreenState extends State<GalleryScreen> {
                         LumenSpace.gutter,
                         LumenSpace.x8,
                       ),
-                      sliver: SliverGrid.builder(
-                        itemCount: images.length,
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: LumenSpace.x4,
-                          crossAxisSpacing: LumenSpace.x3,
-                          // A miniatura quadrada e, embaixo, duas linhas de título e uma de dados,
-                          // que crescem com o tamanho do texto do sistema.
-                          mainAxisExtent: _tileExtent(context),
+                      sliver: _Animating(
+                        animate: widget.animate,
+                        child: SliverGrid.builder(
+                          itemCount: images.length,
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: LumenSpace.x4,
+                            crossAxisSpacing: LumenSpace.x3,
+                            // A miniatura quadrada e, embaixo, duas linhas de título e uma de dados,
+                            // que crescem com o tamanho do texto do sistema.
+                            mainAxisExtent: _tileExtent(context),
+                          ),
+                          itemBuilder: (context, index) {
+                            final item = images[index];
+                            return _GalleryTile(
+                              item: item,
+                              onTap: () => _openViewer(images, index),
+                              onLongPress: () => _imageMenu(context, item),
+                            );
+                          },
                         ),
-                        itemBuilder: (context, index) {
-                          final item = images[index];
-                          return _GalleryTile(
-                            item: item,
-                            onTap: () => _openViewer(images, index),
-                            onLongPress: () => _imageMenu(context, item),
-                          );
-                        },
                       ),
                     ),
                 ],
@@ -288,6 +297,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
   Future<void> _showDetails(BuildContext context, GalleryItem item) async {
     final messenger = ScaffoldMessenger.of(context);
     final hasPrompt = item.prompt?.trim().isNotEmpty == true;
+    // Um GIF não vem de uma descrição nem de uma semente: o texto é o nome do efeito.
+    final animated = item.isAnimated;
     final details = <(String, String)>[
       if (item.title != null) ('Sessão', item.title!),
       if (item.operations.isNotEmpty)
@@ -295,9 +306,10 @@ class _GalleryScreenState extends State<GalleryScreen> {
       if (item.modelName != null) ('Modelo', item.modelName!),
       if (item.width != null && item.height != null)
         ('Resolução', '${item.width}×${item.height}'),
+      if (animated) ('Formato', 'GIF em laço'),
       if (item.elapsedMs != null)
         ('Tempo de geração', formatDuration(item.elapsedMs!)),
-      if (item.seed != null) ('Seed', '${item.seed}'),
+      if (item.seed != null && !animated) ('Seed', '${item.seed}'),
       if (item.backend != null) ('Processamento', item.backend!),
     ];
     await showModalBottomSheet<void>(
@@ -322,7 +334,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Detalhes da imagem',
+                        animated
+                            ? 'Detalhes da animação'
+                            : 'Detalhes da imagem',
                         style: Theme.of(sheet).textTheme.titleMedium,
                       ),
                     ),
@@ -361,7 +375,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                         const SizedBox(height: LumenSpace.x3),
                         if (hasPrompt) ...[
                           Text(
-                            'Prompt',
+                            animated ? 'Efeito' : 'Prompt',
                             style: Theme.of(sheet).textTheme.labelLarge,
                           ),
                           const SizedBox(height: LumenSpace.x1),
@@ -401,18 +415,31 @@ class _GalleryScreenState extends State<GalleryScreen> {
                           spacing: LumenSpace.x2,
                           runSpacing: LumenSpace.x2,
                           children: [
-                            FilledButton.tonalIcon(
-                              onPressed: () {
-                                Navigator.pop(sheet);
-                                widget.onEdit(item);
-                              },
-                              icon: const Icon(
-                                Icons.auto_fix_high_rounded,
-                                size: 18,
+                            if (animated)
+                              FilledButton.tonalIcon(
+                                onPressed: () {
+                                  Navigator.pop(sheet);
+                                  widget.onRecreate(item);
+                                },
+                                icon: const Icon(
+                                  Icons.replay_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Recriar'),
+                              )
+                            else
+                              FilledButton.tonalIcon(
+                                onPressed: () {
+                                  Navigator.pop(sheet);
+                                  widget.onEdit(item);
+                                },
+                                icon: const Icon(
+                                  Icons.auto_fix_high_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Editar'),
                               ),
-                              label: const Text('Editar'),
-                            ),
-                            if (hasPrompt)
+                            if (hasPrompt && !animated)
                               OutlinedButton.icon(
                                 onPressed: () async {
                                   await Clipboard.setData(
@@ -504,6 +531,27 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
 enum _ImageAction { save, share, details, delete }
 
+/// Liga e desliga a animação dos GIFs da grade: com [animate] falso, as miniaturas ficam no
+/// quadro em que estavam.
+class _Animating extends StatelessWidget {
+  const _Animating({required this.animate, required this.child});
+
+  final ValueListenable<bool>? animate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final animate = this.animate;
+    if (animate == null) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: animate,
+      builder: (context, value, child) =>
+          TickerMode(enabled: value, child: child!),
+      child: child,
+    );
+  }
+}
+
 class _GalleryTile extends StatelessWidget {
   const _GalleryTile({
     required this.item,
@@ -519,13 +567,18 @@ class _GalleryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final edited = item.kind == 'edited';
+    final animated = item.isAnimated;
     final label = item.title?.trim().isNotEmpty == true && edited
         ? item.title!.trim()
         : item.prompt?.trim().isNotEmpty == true
         ? item.prompt!.trim()
+        : animated
+        ? 'Animação'
         : (edited ? 'Edição' : 'Imagem gerada');
     final meta = [
-      if (edited)
+      if (animated)
+        'Animação'
+      else if (edited)
         item.operations.isEmpty ? 'Edição' : item.operations.last
       else if (item.modelName != null)
         item.modelName!,
@@ -563,7 +616,17 @@ class _GalleryTile extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (edited)
+                    if (animated)
+                      const Positioned(
+                        top: LumenSpace.x2,
+                        right: LumenSpace.x2,
+                        child: StatusPill(
+                          label: 'GIF',
+                          color: LumenColors.amber,
+                          solid: true,
+                        ),
+                      )
+                    else if (edited)
                       const Positioned(
                         top: LumenSpace.x2,
                         right: LumenSpace.x2,

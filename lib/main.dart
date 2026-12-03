@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -47,6 +48,34 @@ Future<void> main() async {
   // Antes do primeiro quadro: Criar já abre nos ajustes da última sessão.
   final store = await SettingsStore.load();
   runApp(EdgeJevificationApp(store: store));
+}
+
+/// Verdadeiro enquanto nenhuma geração está rodando. Avisa só quando isso muda, e não a cada
+/// leitura de CPU e memória do controlador.
+class _GenerationIdle extends ChangeNotifier implements ValueListenable<bool> {
+  _GenerationIdle({required GenerationController controller})
+    : _controller = controller {
+    _controller.addListener(_check);
+  }
+
+  final GenerationController _controller;
+  late bool _value = !_controller.isRunning;
+
+  @override
+  bool get value => _value;
+
+  void _check() {
+    final next = !_controller.isRunning;
+    if (next == _value) return;
+    _value = next;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_check);
+    super.dispose();
+  }
 }
 
 /// Estado da sessão compartilhado por todas as abas.
@@ -158,6 +187,9 @@ class _StudioShellState extends State<StudioShell> {
   /// A aba Editar pede a geração em Criar, onde a passada aparece ao vivo.
   final _generateSignal = ValueNotifier<int>(0);
 
+  /// Nenhuma geração rodando: só assim os GIFs da Galeria animam.
+  late final _idle = _GenerationIdle(controller: _controller);
+
   int _index = 0;
   List<GalleryItem> _gallery = const [];
 
@@ -197,6 +229,7 @@ class _StudioShellState extends State<StudioShell> {
     _lifecycle.dispose();
     _draft.dispose();
     _generateSignal.dispose();
+    _idle.dispose();
     super.dispose();
   }
 
@@ -226,8 +259,20 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   /// "Variação" e "Recriar" da Galeria: a descrição daquela imagem em Criar; Recriar também fixa
-  /// a semente. A foto de uma edição não fica guardada, então ela é pedida de novo.
+  /// a semente. A foto de uma edição não fica guardada, então ela é pedida de novo. "Recriar" num
+  /// GIF escolhe o mesmo efeito em Editar.
   void _fromGallery(GalleryItem item, {required bool keepSeed}) {
+    final effect = item.isAnimated ? JevTask.parse(item.jevTask) : null;
+    if (effect != null) {
+      _draft.setJevTask(effect);
+      setState(() => _index = 1);
+      _toast(
+        _draft.hasPhoto
+            ? 'Efeito ${effect.label} escolhido em Editar. Toque em Animar, ou troque a foto.'
+            : 'Efeito ${effect.label} escolhido em Editar. Escolha a foto e toque em Animar.',
+      );
+      return;
+    }
     final prompt = item.prompt?.trim();
     if (prompt == null || prompt.isEmpty) return;
     _draft.recreate(prompt: prompt, seed: keepSeed ? item.seed : null);
@@ -269,7 +314,10 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _onGenerated(GeneratedImage image) {
-    _catalog.recordGeneration(image.result, photo: image.photoMode != null);
+    // O tempo de um GIF não serve de estimativa para as imagens: ele fica fora das medições.
+    if (!image.result.isAnimated) {
+      _catalog.recordGeneration(image.result, photo: image.photoMode != null);
+    }
     _loadGallery();
   }
 
@@ -302,6 +350,8 @@ class _StudioShellState extends State<StudioShell> {
       ),
       GalleryScreen(
         items: _gallery,
+        // Os GIFs da grade param enquanto o motor gera (nada se move em laço durante a geração).
+        animate: _idle,
         onEdit: (item) => _openEditor(item.source),
         onVariation: (item) => _fromGallery(item, keepSeed: false),
         onRecreate: (item) => _fromGallery(item, keepSeed: true),
@@ -317,7 +367,15 @@ class _StudioShellState extends State<StudioShell> {
         ),
     ];
     return Scaffold(
-      body: IndexedStack(index: index, children: pages),
+      // O IndexedStack mantém as abas escondidas com os tickers ligados: sem isto, um GIF da
+      // Galeria seguiria animando atrás de Criar.
+      body: IndexedStack(
+        index: index,
+        children: [
+          for (final (position, page) in pages.indexed)
+            TickerMode(enabled: position == index, child: page),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
         onDestinationSelected: (value) => setState(() => _index = value),

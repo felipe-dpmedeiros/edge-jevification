@@ -111,11 +111,11 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           Edge Jevification $TAG for arm64 phones with Android 11 or newer and 8 GB of RAM or more.
 
-          Install \`$apk\` from this page. On the first run the app downloads the models it needs (4.3 GB, 385 MB
-          more for photo edits) from Hugging Face, the Jeveration weights converted for ggml from
+          Install \`$apk\` from this page. On the first run the app downloads the models it needs (4.3 GB, 427 MB
+          more for photo edits and GIFs) from Hugging Face, the Jeveration weights converted for ggml from
           [felipedpm/Jeveration-GGUF](https://huggingface.co/felipedpm/Jeveration-GGUF), and checks the SHA-256 of each file.
 
-          *Em português:* instale o \`$apk\` desta página; na primeira vez o app baixa os modelos (4,3 GB).
+          *Em português:* instale o \`$apk\` desta página; na primeira vez o app baixa os modelos (4,3 GB, mais 427 MB para editar e animar).
 
           ### Verify the download
 
